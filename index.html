@@ -1059,6 +1059,18 @@
       line-height: 1.45;
     }
 
+    /* Real AI chat + import */
+    .ai-chat-log { display: flex; flex-direction: column; gap: 8px; max-height: 360px; min-height: 90px; overflow-y: auto; padding: 2px; }
+    .ai-msg { font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); word-break: break-word; }
+    .ai-msg.user { align-self: flex-end; max-width: 92%; background: var(--mtg-bg); border-color: var(--mtg-border); }
+    .ai-msg.bot { background: rgba(9, 9, 11, 0.72); }
+    .ai-msg ul { padding-left: 16px; margin: 3px 0; }
+    .ai-msg code { font-family: var(--font-mono); background: #0e0e12; padding: 0 4px; border-radius: 4px; font-size: 11px; }
+    .ai-typing { color: var(--neon); }
+    .ai-actions-box { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border); display: flex; flex-direction: column; gap: 6px; }
+    .ai-warn { color: #facc15; font-size: 10px; flex-shrink: 0; }
+    textarea.input-dark { resize: vertical; font-family: inherit; }
+
     .deck-card-tooltip {
       position: fixed;
       z-index: 9999;
@@ -1790,6 +1802,7 @@
                 </select>
                 <button type="button" class="btn-secondary" id="shuffleSuggestedBtn" title="Shuffle suggested order">↻ Shuffle</button>
               </div>
+              <button type="button" class="btn-secondary" id="openImportDeckBtn" title="Import a deck from MTGGoldfish, Moxfield, Archidekt, MTGDecks...">🔗 Import from Link</button>
               <button type="button" class="btn-neon" id="openNewDeckBtn">+ New Deck</button>
             </div>
           </div>
@@ -1855,6 +1868,7 @@
                 </div>
 
                 <div id="deckCardRows" style="display:flex; flex-direction:column; gap:8px; max-height:460px; overflow-y:auto;"></div>
+                <div id="deckSideboardBox" class="hidden" style="display:flex; flex-direction:column; gap:6px;"></div>
               </div>
 
               <div class="deck-panel">
@@ -1885,24 +1899,35 @@
                 </div>
 
                 <div id="deckAiBotPanel" class="ai-bot-box hidden">
-                  <div style="display:flex; justify-content:space-between; align-items:center;">
-                    <span style="font-size:12px; font-weight:800; color:var(--neon);">🤖 AI Deck Builder Assistant</span>
-                    <span class="mono" style="font-size:9.5px; color:var(--text-muted);">Scryfall + Vault Synergy</span>
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
+                    <span style="font-size:12px; font-weight:800; color:var(--neon);">🤖 AI Deck Assistant</span>
+                    <div style="display:flex; gap:6px;">
+                      <button type="button" class="ai-preset-chip" id="aiSettingsBtn" title="Connect your AI model">⚙ Settings</button>
+                      <button type="button" class="ai-preset-chip" id="aiClearChatBtn" title="Clear this conversation">🗑</button>
+                    </div>
                   </div>
+                  <div id="aiChatLog" class="ai-chat-log"></div>
                   <div class="ai-bot-presets">
+                    <button type="button" class="ai-preset-chip" data-ai-prompt="Analyze my deck: strategy, curve, mana base, weaknesses and the 5 most impactful upgrades">🧠 Analyze Deck</button>
+                    <button type="button" class="ai-preset-chip" data-ai-prompt="Build the rest of this deck for me up to the target size, respecting the format. Propose all the cards as changes.">🛠 Complete Deck</button>
+                    <button type="button" class="ai-preset-chip" data-ai-prompt="Which cards should I cut and what should replace them? Propose the swaps as changes.">✂ Cuts &amp; Swaps</button>
                     <button type="button" class="ai-preset-chip" data-ai-prompt="Suggest ramp and mana rocks for my deck's colors">⚡ Ramp &amp; Rocks</button>
                     <button type="button" class="ai-preset-chip" data-ai-prompt="Suggest card draw and card advantage in my colors">📖 Card Draw</button>
                     <button type="button" class="ai-preset-chip" data-ai-prompt="Suggest targeted removal and board wipes in my colors">🗡 Removal</button>
                     <button type="button" class="ai-preset-chip" data-ai-prompt="Suggest synergy cards from my own Vault that fit this deck">📦 From My Vault</button>
                     <button type="button" class="ai-preset-chip" data-ai-prompt="Auto-balance basic lands for my deck's colors and format">⛰ Auto-Fill Lands</button>
                   </div>
-                  <div style="display:flex; gap:8px;">
-                    <input type="text" id="deckAiPromptInput" class="input-dark search-grow" placeholder="Ask the AI Bot (e.g. 'Add goblin lords' or 'Suggest green finishers')..." />
-                    <button type="button" class="btn-neon" id="deckAiSendBtn">Ask</button>
+                  <div style="display:flex; gap:8px; align-items:flex-end;">
+                    <textarea id="deckAiPromptInput" class="input-dark search-grow" rows="2" placeholder="Ask anything: 'Build a budget goblin deck', 'is my mana base ok?', 'how do I beat control?'..."></textarea>
+                    <button type="button" class="btn-neon" id="deckAiSendBtn">Send</button>
                   </div>
-                  <div id="deckAiBotMessage" class="ai-bot-reply">
-                    Tell me what your deck needs (e.g. <em>"ramp for black/red"</em>, <em>"elf synergies"</em>, <em>"removal"</em>) or click a quick button above!
+                  <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:11px; color:var(--text-muted);">
+                    <label style="display:flex; align-items:center; gap:6px;">Legality
+                      <select id="aiLegalFormat" class="select-dark" style="padding:3px 6px; font-size:11px;"><option value="">Casual (no check)</option><option value="commander">Commander</option><option value="standard">Standard</option><option value="pioneer">Pioneer</option><option value="modern">Modern</option><option value="legacy">Legacy</option><option value="vintage">Vintage</option><option value="pauper">Pauper</option><option value="brawl">Brawl</option><option value="historic">Historic</option><option value="timeless">Timeless</option></select>
+                    </label>
+                    <label style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="aiUseVault" /> Use my Vault as context</label>
                   </div>
+                  <div id="deckAiBotMessage" class="ai-bot-reply">Auto-Fill Lands and From My Vault run locally; everything else goes to your AI model (⚙ Settings).</div>
                 </div>
 
                 <div id="deckPickerResults" style="display:flex; flex-direction:column; gap:8px; max-height:420px; overflow-y:auto;"></div>
@@ -2646,6 +2671,71 @@
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
           <button type="button" class="btn-secondary" data-close="newDeckModal">Cancel</button>
           <button type="button" class="btn-neon" id="confirmCreateDeckBtn">Create Deck</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="importDeckModal" class="modal-backdrop hidden">
+    <div class="modal-box sm">
+      <div class="modal-head">
+        <h3 style="font-size:16px; font-weight:800;">Import Deck from Link</h3>
+        <button type="button" class="btn-secondary" data-close="importDeckModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Deck link</label>
+          <input type="url" id="importDeckUrl" class="input-dark" placeholder="https://www.mtggoldfish.com/deck/... (Moxfield, Archidekt, MTGDecks, TappedOut, Deckstats, MTGTop8, Scryfall)" />
+        </div>
+        <div class="form-group">
+          <label>…or paste the decklist text</label>
+          <textarea id="importDeckText" class="input-dark" rows="6" placeholder="4 Lightning Bolt&#10;1 Sol Ring (C21) 263&#10;&#10;Sideboard&#10;2 Abrade"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Deck name (optional)</label>
+          <input type="text" id="importDeckName" class="input-dark" placeholder="Leave empty to use the name from the site" />
+        </div>
+        <div id="importDeckStatus" class="ai-bot-reply hidden"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+          <button type="button" class="btn-secondary" data-close="importDeckModal">Cancel</button>
+          <button type="button" class="btn-neon" id="confirmImportDeckBtn">Import Deck</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="aiSettingsModal" class="modal-backdrop hidden">
+    <div class="modal-box sm">
+      <div class="modal-head">
+        <h3 style="font-size:16px; font-weight:800;">🤖 AI Assistant Settings</h3>
+        <button type="button" class="btn-secondary" data-close="aiSettingsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Provider</label>
+          <select id="aiProvider" class="select-dark">
+            <option value="anthropic">Claude (Anthropic)</option>
+            <option value="openai">OpenAI / compatible (OpenRouter, Groq, Ollama...)</option>
+            <option value="gemini">Google Gemini</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>API key</label>
+          <input type="password" id="aiApiKey" class="input-dark" autocomplete="off" placeholder="Paste your API key" />
+        </div>
+        <div class="form-group">
+          <label>Model</label>
+          <input type="text" id="aiModel" class="input-dark" placeholder="e.g. claude-sonnet-5-5" />
+        </div>
+        <div class="form-group hidden" id="aiBaseUrlRow">
+          <label>Base URL</label>
+          <input type="text" id="aiBaseUrl" class="input-dark" placeholder="https://api.openai.com/v1" />
+        </div>
+        <div style="font-size:11px; color:var(--text-muted);">The key stays in this browser only (localStorage) and is sent straight to the provider. It is not synced to your cloud vault.</div>
+        <div id="aiSettingsStatus" class="ai-bot-reply hidden"></div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+          <button type="button" class="btn-secondary" id="aiTestBtn">Test</button>
+          <button type="button" class="btn-neon" id="aiSaveSettingsBtn">Save</button>
         </div>
       </div>
     </div>
@@ -3450,6 +3540,24 @@
     let deckAddSource = 'vault';
     let wishFilterGame = 'mtg';
     let addModalDestination = 'collection';
+
+    // ==================== HELPERS ====================
+    const aiEsc = (s) => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    const lsJson = (k, fb) => { try { return JSON.parse(localStorage.getItem(k)) ?? fb; } catch (e) { return fb; } };
+    const frontFace = (n) => String(n || '').toLowerCase().split(' // ')[0].trim();
+
+    const AI_SETTINGS_KEY = 'bm_dex_ai_settings_v1';
+    const AI_CHATS_KEY = 'bm_dex_ai_chats_v1';
+    const AI_DEFAULTS = {
+      anthropic: { model: 'claude-sonnet-5-5' },
+      openai: { model: 'gpt-4.1', baseUrl: 'https://api.openai.com/v1' },
+      gemini: { model: 'gemini-2.5-flash' }
+    };
+    let aiSettings = Object.assign({ provider: 'anthropic', apiKey: '', model: AI_DEFAULTS.anthropic.model, baseUrl: AI_DEFAULTS.openai.baseUrl, useVault: true }, lsJson(AI_SETTINGS_KEY, {}));
+    let aiChats = lsJson(AI_CHATS_KEY, {});
+    const aiLive = {}; // deckId -> [{actions, applied}] aligned with chat index (memory only)
+    let aiBusy = false;
+
 
     function getCardAllocations(card) {
       const allocs = [];
@@ -6376,6 +6484,9 @@
 
     // ==================== AI DECK BUILDER ASSISTANT BOT ====================
     function detectDeckColorsFromEntries(deck) {
+      const known = new Set();
+      (deck.entries || []).forEach(e => (e.ci || e.colors || []).forEach(c => known.add(c)));
+      if (known.size) return Array.from(known);
       const colors = new Set();
       (deck.entries || []).forEach(e => {
         const n = (e.name || '').toLowerCase();
@@ -6752,6 +6863,8 @@
         basicBox.classList.add('hidden');
       }
 
+      renderDeckSideboard(deck);
+
       // Toggle between My Vault, Live API, and AI Bot panels
       document.getElementById('deckSrcColBtn').classList.toggle('active', deckAddSource === 'vault');
       document.getElementById('deckSrcApiBtn').classList.toggle('active', deckAddSource === 'api');
@@ -6763,6 +6876,7 @@
       if (deckAddSource === 'ai') {
         stdSearchRow.classList.add('hidden');
         aiBotPanel.classList.remove('hidden');
+        renderAiChat(true);
         if (!window._deckApiCandidates || !window._deckApiCandidates.length) {
           document.getElementById('deckPickerResults').innerHTML = '';
         }
@@ -6820,6 +6934,539 @@
       window._deckApiCandidates = apiCandidates;
       renderDeckPickerCandidateList(deck, apiCandidates);
     }
+
+    // ==================== DECK IMPORT FROM LINK (MTGGoldfish, Moxfield, Archidekt, MTGDecks, ...) ====================
+    const CORS_PROXIES = [
+      u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+      u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+      u => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`
+    ];
+
+    // Tries direct fetch first, then CORS proxies, until `validate(text)` passes.
+    async function fetchSmart(url, validate) {
+      let lastErr = new Error('Could not fetch the page');
+      for (const u of [url, ...CORS_PROXIES.map(p => p(url))]) {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 15000);
+          const res = await fetch(u, { signal: ctrl.signal });
+          clearTimeout(t);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const txt = await res.text();
+          if (validate && !validate(txt)) throw new Error('Unexpected content');
+          return txt;
+        } catch (e) { lastErr = e; }
+      }
+      throw lastErr;
+    }
+
+    function mergeDeckList(arr) {
+      const map = new Map();
+      arr.forEach(({ name, qty }) => {
+        const k = name.toLowerCase();
+        if (map.has(k)) map.get(k).qty += qty; else map.set(k, { name, qty });
+      });
+      return [...map.values()];
+    }
+
+    // Parses MTGO / Arena / MTGGoldfish / Moxfield / Archidekt style text lists.
+    function parseDeckListText(text) {
+      const blocks = [[]]; const side = []; const cmdr = [];
+      let section = 'main', sawHeader = false;
+      const headerOf = (s) => {
+        const h = s.replace(/^(\/\/|#)\s*/, '').replace(/\(\d+\)\s*:?$/, '').replace(/[:\s]+$/, '').toLowerCase();
+        if (/^(deck|main|mainboard|maindeck|main deck)$/.test(h)) return 'main';
+        if (/^(sideboard|side|side board|companion)$/.test(h)) return 'side';
+        if (/^(commander|commanders)$/.test(h)) return 'cmdr';
+        if (/^(maybeboard|maybe|considering|tokens?)$/.test(h)) return 'skip';
+        return null;
+      };
+      for (const raw of String(text).replace(/\r/g, '').split('\n')) {
+        const line = raw.trim();
+        if (!line) { if (!sawHeader && blocks[blocks.length - 1].length) blocks.push([]); continue; }
+        const h = headerOf(line);
+        if (h) { section = h; sawHeader = true; continue; }
+        if (/^(\/\/|#)/.test(line)) continue;
+        let sb = false, l = line;
+        if (/^SB:\s*/i.test(l)) { sb = true; l = l.replace(/^SB:\s*/i, ''); }
+        const m = l.match(/^(\d{1,3})\s*[xX]?\s+(.+)$/);
+        if (!m) continue;
+        const name = m[2].replace(/\s+\*[A-Za-z]+\*\s*$/, '').replace(/\s*\^[^^]*\^.*$/, '').replace(/\s*#.*$/, '')
+          .replace(/\s*\[[^\]]*\]\s*$/, '').replace(/\s+\([A-Za-z0-9]{2,7}\)(\s+[\w\-★]+)?\s*$/, '').trim();
+        if (!name || section === 'skip') continue;
+        const item = { name, qty: parseInt(m[1], 10) };
+        if (sb || section === 'side') side.push(item);
+        else if (section === 'cmdr') cmdr.push(item);
+        else blocks[blocks.length - 1].push(item);
+      }
+      let main = blocks[0];
+      if (!sawHeader && blocks.length > 1) {
+        const sum = (a) => a.reduce((s, x) => s + x.qty, 0);
+        if (sum(blocks[0]) <= 2) { cmdr.push(...blocks[0]); main = blocks.slice(1).flat(); }
+        else if (blocks.length === 2 && sum(blocks[0]) >= 40 && sum(blocks[1]) <= 15) side.push(...blocks[1]);
+        else main = blocks.flat();
+      } else if (sawHeader) main = blocks.flat();
+      return { main: mergeDeckList(main), side: mergeDeckList(side), cmdr: mergeDeckList(cmdr) };
+    }
+
+    const deckListIsValid = (t) => { const p = parseDeckListText(t); return p.main.length + p.cmdr.length >= 3; };
+
+    function htmlToDeckText(html) {
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+      const tas = [...doc.querySelectorAll('textarea')].map(t => t.value || t.textContent || '').filter(t => /^\s*\d+x?\s+\S/m.test(t));
+      if (tas.length) return tas.sort((a, b) => b.length - a.length)[0];
+      const body = (doc.body?.innerHTML || '').replace(/<(script|style|noscript)[\s\S]*?<\/\1>/gi, '')
+        .replace(/<\/t[dh]>/gi, ' ').replace(/<(br|\/tr|\/li|\/p|\/div|\/h\d)[^>]*>/gi, '\n');
+      const plain = new DOMParser().parseFromString(body, 'text/html').body.textContent || '';
+      return plain.split('\n').map(l => l.replace(/\s+/g, ' ').trim())
+        .map(l => l.replace(/\s+[$€£]?\d[\d.,]*\b.*$/, (rest, off) => (off > 2 ? '' : rest)))
+        .filter(Boolean).join('\n');
+    }
+
+    function deckJsonToParsed(j) {
+      const out = { main: [], side: [], cmdr: [], name: j.name || '', hint: j.format || j.deckFormat || '' };
+      const pull = (obj, target) => {
+        if (!obj) return;
+        const vals = obj.cards ? Object.values(obj.cards) : Object.values(obj);
+        vals.forEach(v => { const n = v?.card?.name; if (n) target.push({ name: n, qty: Number(v.quantity || 1) }); });
+      };
+      const b = j.boards || {};
+      pull(b.mainboard || j.mainboard, out.main); pull(b.commanders || j.commanders, out.cmdr);
+      pull(b.sideboard || j.sideboard, out.side); pull(b.companions || j.companions, out.side);
+      return out;
+    }
+
+    async function importDeckFromUrl(urlStr) {
+      let u;
+      try { u = new URL(urlStr); } catch (e) { throw new Error('That does not look like a valid link.'); }
+      const host = u.hostname.replace(/^www\./, '').toLowerCase();
+      const path = u.pathname;
+      const tryText = async (url) => parseDeckListText(await fetchSmart(url, deckListIsValid));
+      const tryHtml = async (url) => parseDeckListText(htmlToDeckText(await fetchSmart(url, (t) => deckListIsValid(htmlToDeckText(t)))));
+      let m;
+
+      if (host.endsWith('mtggoldfish.com') && (m = path.match(/\/deck\/(?:visual\/|download\/|arena_download\/)?(\d+)/))) {
+        const p = await tryText(`https://www.mtggoldfish.com/deck/download/${m[1]}`);
+        return { ...p, name: `MTGGoldfish #${m[1]}` };
+      }
+      if (host.endsWith('moxfield.com') && (m = path.match(/\/decks\/([\w-]+)/))) {
+        for (const api of [`https://api2.moxfield.com/v2/decks/all/${m[1]}`, `https://api2.moxfield.com/v3/decks/all/${m[1]}`]) {
+          try {
+            const j = JSON.parse(await fetchSmart(api, (t) => { JSON.parse(t); return true; }));
+            const p = deckJsonToParsed(j);
+            if (p.main.length + p.cmdr.length) return { ...p, main: mergeDeckList(p.main), side: mergeDeckList(p.side), cmdr: mergeDeckList(p.cmdr) };
+          } catch (e) { /* try next */ }
+        }
+        throw new Error('Moxfield blocked automatic access. Open the deck → Export → copy the text, and paste it in the box below.');
+      }
+      if (host.endsWith('archidekt.com') && (m = path.match(/\/decks\/(\d+)/))) {
+        const j = JSON.parse(await fetchSmart(`https://archidekt.com/api/decks/${m[1]}/`, (t) => { JSON.parse(t); return true; }));
+        const out = { main: [], side: [], cmdr: [], name: j.name || '', hint: String(j.deckFormat ?? '') };
+        (j.cards || []).forEach(c => {
+          const n = c.card?.oracleCard?.name || c.card?.name; if (!n) return;
+          const cats = (c.categories || []).map(x => String(x).toLowerCase());
+          const item = { name: n, qty: Number(c.quantity || 1) };
+          if (cats.includes('maybeboard')) return;
+          if (cats.includes('commander')) out.cmdr.push(item);
+          else if (cats.includes('sideboard')) out.side.push(item);
+          else out.main.push(item);
+        });
+        if (j.deckFormat === 3) out.hint = 'commander';
+        return out;
+      }
+      if (host === 'scryfall.com' && (m = path.match(/\/decks\/([0-9a-f-]{36})/i))) {
+        return { ...(await tryText(`https://api.scryfall.com/decks/${m[1]}/export/text`)), name: 'Scryfall deck' };
+      }
+      if (host.endsWith('tappedout.net') && (m = path.match(/\/mtg-decks\/([^/]+)/))) {
+        return { ...(await tryText(`https://tappedout.net/mtg-decks/${m[1]}/?fmt=txt`)), name: m[1].replace(/-/g, ' ') };
+      }
+      if (host.endsWith('deckstats.net')) {
+        return { ...(await tryText(`${u.origin}${path}?export_txt=1`)), name: 'Deckstats deck' };
+      }
+      if (host.endsWith('mtgtop8.com') && u.searchParams.get('d')) {
+        return { ...(await tryText(`https://mtgtop8.com/mtgo?d=${u.searchParams.get('d')}`)), name: `MTGTop8 #${u.searchParams.get('d')}` };
+      }
+      if (host.endsWith('mtgdecks.net')) {
+        const base = `${u.origin}${path.replace(/\/$/, '')}`;
+        const id = (path.match(/-(\d+)\/?$/) || [])[1];
+        const cands = [`${base}/txt`, ...(id ? [`https://mtgdecks.net/deck/txt/${id}`] : [])];
+        for (const c of cands) { try { return { ...(await tryText(c)), name: 'MTGDecks deck' }; } catch (e) { /* next */ } }
+        return { ...(await tryHtml(`${u.origin}${path}`)), name: 'MTGDecks deck' };
+      }
+      // Any other site: read the page and look for a decklist
+      return { ...(await tryHtml(urlStr)), name: `Imported from ${host}` };
+    }
+
+    async function scryfallResolveNames(names) {
+      const out = new Map(); const missing = [];
+      const uniq = [...new Set(names.map(n => String(n).trim()).filter(Boolean))];
+      for (let i = 0; i < uniq.length; i += 75) {
+        const chunk = uniq.slice(i, i + 75);
+        const res = await fetch('https://api.scryfall.com/cards/collection', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ identifiers: chunk.map(name => ({ name })) })
+        });
+        if (!res.ok) throw new Error('Scryfall error ' + res.status);
+        const data = await res.json();
+        (data.data || []).forEach(c => {
+          const full = c.name.toLowerCase(); out.set(full, c);
+          const ff = frontFace(c.name); if (!out.has(ff)) out.set(ff, c);
+        });
+        (data.not_found || []).forEach(n => missing.push(n.name));
+      }
+      return { out, missing };
+    }
+    const lookupResolved = (map, name) => map.get(String(name).toLowerCase()) || map.get(frontFace(name));
+
+    function entryFromScryfall(c, qty) {
+      const basic = isUnlimitedBasicResource('mtg', c.name);
+      return {
+        name: c.name, setCode: c.set.toUpperCase(), number: c.collector_number, qty, cmc: Number(c.cmc || 0),
+        priceEur: basic ? 0 : (parseFloat(c.prices?.eur || c.prices?.eur_foil || 0) || 0),
+        image: c.image_uris?.normal || c.card_faces?.[0]?.image_uris?.normal || makeFallbackCardArt('mtg', c.name, c.set.toUpperCase(), c.collector_number, 'Card'),
+        typeLine: c.type_line || '', ci: c.color_identity || [], colors: c.colors || c.card_faces?.[0]?.colors || []
+      };
+    }
+
+    const LEGAL_FORMAT_KEYS = ['commander', 'standard', 'pioneer', 'modern', 'legacy', 'vintage', 'pauper', 'brawl', 'historic', 'timeless'];
+
+    async function runDeckImport() {
+      const statusEl = document.getElementById('importDeckStatus');
+      const btn = document.getElementById('confirmImportDeckBtn');
+      const setStatus = (html, err) => { statusEl.classList.remove('hidden'); statusEl.style.color = err ? 'var(--danger)' : 'var(--neon)'; statusEl.innerHTML = html; };
+      let link = document.getElementById('importDeckUrl').value.trim();
+      let text = document.getElementById('importDeckText').value.trim();
+      if (!link && /^https?:\/\/\S+$/.test(text)) { link = text; text = ''; }
+      if (!link && !text) { setStatus('Paste a deck link or a decklist first.', true); return; }
+      btn.disabled = true;
+      try {
+        let parsed;
+        if (link) { setStatus('🔗 Fetching deck from the link...'); parsed = await importDeckFromUrl(link); }
+        else parsed = { ...parseDeckListText(text), name: '' };
+        if (!parsed.main.length && !parsed.cmdr.length) throw new Error('No cards found. Paste the decklist text instead (export from the site).');
+
+        setStatus('🃏 Matching cards with Scryfall...');
+        const all = [...parsed.cmdr, ...parsed.main, ...parsed.side];
+        const { out, missing } = await scryfallResolveNames(all.map(x => x.name));
+        const build = (list, extra) => list.map(x => { const c = lookupResolved(out, x.name); return c ? { ...entryFromScryfall(c, x.qty), ...extra } : null; }).filter(Boolean);
+        const cmdrE = build(parsed.cmdr, { commander: true });
+        const mainE = build(parsed.main, {});
+        const sideE = build(parsed.side, {});
+        if (!cmdrE.length && !mainE.length) throw new Error('Cards were read but none matched Scryfall.');
+
+        const total = [...cmdrE, ...mainE].reduce((s, e) => s + e.qty, 0);
+        const hint = String(parsed.hint || '').toLowerCase();
+        const isCmd = cmdrE.length > 0 || /commander|edh/.test(hint) || total >= 90;
+        let formatLabel = 'Standard / Modern (60)', target = 60;
+        if (isCmd) { formatLabel = 'Commander (100)'; target = 100; }
+        else if (total <= 45) { formatLabel = 'Limited / Prerelease (40)'; target = 40; }
+        const legalFormat = isCmd ? 'commander' : (LEGAL_FORMAT_KEYS.find(k => hint.includes(k)) || '');
+
+        const nameOverride = document.getElementById('importDeckName').value.trim();
+        const deck = {
+          id: `deck-${Date.now()}`, game: 'mtg', name: nameOverride || parsed.name || 'Imported Deck',
+          format: formatLabel, targetCount: target, legalFormat,
+          notes: link ? `Imported from ${link}` : 'Imported from pasted decklist',
+          entries: [...cmdrE, ...mainE], sideboard: sideE
+        };
+        decks.unshift(deck); saveState();
+        closeModal('importDeckModal');
+        deckLibraryBrowseMode = 'my';
+        openDeckEditor(deck.id);
+        if (missing.length) alert(`Deck imported, but ${missing.length} card name(s) were not recognised:\n\n${missing.slice(0, 15).join('\n')}`);
+      } catch (e) {
+        setStatus(aiEsc(e.message || 'Import failed.') + '<br><span style="color:var(--text-muted);">Tip: on the deck page use Export / Download as text and paste it in the second box.</span>', true);
+      } finally { btn.disabled = false; }
+    }
+
+    function renderDeckSideboard(deck) {
+      const box = document.getElementById('deckSideboardBox');
+      if (!box) return;
+      const sb = deck.sideboard || [];
+      if (!sb.length) { box.classList.add('hidden'); box.innerHTML = ''; return; }
+      box.classList.remove('hidden');
+      box.innerHTML = `<div style="font-size:11px; font-weight:800; color:var(--text-muted); margin-bottom:4px;">Sideboard (${sb.reduce((s, e) => s + e.qty, 0)})</div>` +
+        sb.map(e => `<div class="deck-row" data-hover-game="mtg" data-hover-name="${aiEsc(e.name)}" data-hover-set="${aiEsc(e.setCode || '')}" data-hover-num="${aiEsc(e.number || '')}" data-hover-price="${e.priceEur || 0}" data-hover-img="${aiEsc(e.image || '')}"><span class="deck-hover-name" style="font-size:11.5px;">${e.qty}× ${aiEsc(e.name)}</span></div>`).join('');
+    }
+
+    // ==================== AI DECK ASSISTANT (real LLM chat, Scryfall tool-loop, applicable edits) ====================
+    const aiSaveSettings = () => localStorage.setItem(AI_SETTINGS_KEY, JSON.stringify(aiSettings));
+    const aiSaveChats = () => {
+      const slim = {}; Object.keys(aiChats).forEach(k => { slim[k] = aiChats[k].slice(-40); });
+      try { localStorage.setItem(AI_CHATS_KEY, JSON.stringify(slim)); } catch (e) {}
+    };
+    function aiConfigured() {
+      if (aiSettings.provider === 'openai' && !/api\.openai\.com/.test(aiSettings.baseUrl || '')) return !!aiSettings.model;
+      return !!aiSettings.apiKey && !!aiSettings.model;
+    }
+
+    async function callLLM(system, messages) {
+      const s = aiSettings;
+      if (s.provider === 'anthropic') {
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-api-key': s.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+          body: JSON.stringify({ model: s.model, max_tokens: 4096, system, messages })
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.error?.message || `Anthropic error ${res.status}`);
+        return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+      }
+      if (s.provider === 'gemini') {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.model)}:generateContent?key=${encodeURIComponent(s.apiKey)}`, {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) })
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.error?.message || `Gemini error ${res.status}`);
+        return (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('\n');
+      }
+      const base = (s.baseUrl || 'https://api.openai.com/v1').replace(/\/$/, '');
+      const headers = { 'content-type': 'application/json' };
+      if (s.apiKey) headers.Authorization = `Bearer ${s.apiKey}`;
+      const res = await fetch(`${base}/chat/completions`, { method: 'POST', headers, body: JSON.stringify({ model: s.model, messages: [{ role: 'system', content: system }, ...messages] }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error?.message || `API error ${res.status}`);
+      return j.choices?.[0]?.message?.content || '';
+    }
+
+    function buildAiSystemPrompt(deck) {
+      const entries = deck.entries || [];
+      const total = entries.reduce((s, e) => s + Number(e.qty || 1), 0);
+      const cmdrs = entries.filter(e => e.commander).map(e => e.name);
+      const list = entries.map(e => `${e.qty}x ${e.name}${e.cmc ? ` [cmc ${e.cmc}]` : ''}`).join('\n') || '(empty)';
+      let vault = '';
+      if (aiSettings.useVault) {
+        const agg = new Map();
+        cards.filter(c => c.game === 'mtg').forEach(c => agg.set(c.name, (agg.get(c.name) || 0) + Number(c.qty || 1)));
+        const names = [...agg.entries()].slice(0, 400).map(([n, q]) => `${n} x${q}`).join('; ');
+        vault = `\n\nUSER'S COLLECTION (cards they own; context only, you may recommend ANY card):\n${names || '(empty)'}`;
+      }
+      return `You are an elite Magic: The Gathering deck-building partner inside the user's collection app (BurningMana Dex). There are NO topic limits within MTG: build decks from scratch, upgrade or budget-optimise, mana-base maths, curve, combos, synergies, sideboard plans, matchups, mulligans, meta, rules questions, playtest reasoning. You can use ANY card ever printed, not only the ones the user owns; use their collection to tell them what they already own vs. what they would need to get.
+
+Rules: answer in the same language the user writes in. Be specific and opinionated, justify picks, give numbers (lands, ramp, draw, interaction counts). Never invent cards. If you are not 100% sure a card exists, what it says, or that it is legal, verify it with a Scryfall search first.
+
+TOOL PROTOCOL (plain text):
+1) To query Scryfall (full Scryfall search syntax, e.g. otag:ramp id<=br t:creature o:"draw"), end your message with a fenced block and nothing after it:
+\`\`\`scryfall
+["query one", "query two"]
+\`\`\`
+The app runs the searches and sends you the results; then continue. Use it whenever real card data helps (max 3 rounds).
+2) To propose edits to the decklist, include a fenced block:
+\`\`\`actions
+[{"op":"add","name":"Sol Ring","qty":1},{"op":"remove","name":"Some Card","qty":1},{"op":"set","name":"Forest","qty":9}]
+\`\`\`
+Use exact English card names. The user reviews and applies the changes, so never say they are already applied. Only use actions when you actually propose changes; to build or complete a whole deck, list every card (split into several blocks if very long).
+Respect the format: target size, singleton in Commander, max 4 copies otherwise, legality in the selected format, and the commander's colour identity. Keep answers well organised and free of filler.
+
+CURRENT DECK:
+Name: ${deck.name}
+Format: ${deck.format} | target ${deck.targetCount} cards | legality format: ${deck.legalFormat || 'casual / not set'}
+Commander(s): ${cmdrs.join(', ') || 'not set'}
+Notes: ${deck.notes || '-'}
+Cards (${total}/${deck.targetCount}):
+${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e => `${e.qty}x ${e.name}`).join('; ') : ''}${vault}`;
+    }
+
+    function aiExtractBlock(text, tag) {
+      const m = text.match(new RegExp('```' + tag + '\\s*([\\s\\S]*?)```', 'i'));
+      if (!m) return null;
+      try { return JSON.parse(m[1].trim()); } catch (e) {
+        const a = m[1].match(/\[[\s\S]*\]/);
+        if (a) { try { return JSON.parse(a[0]); } catch (e2) {} }
+        return null;
+      }
+    }
+    const aiStripBlocks = (t) => t.replace(/```(?:scryfall|actions)[\s\S]*?(```|$)/gi, '').trim();
+
+    async function aiRunScryfallQueries(queries, deck) {
+      const fmt = deck.legalFormat;
+      const parts = [];
+      for (const q0 of (Array.isArray(queries) ? queries : []).slice(0, 4)) {
+        let q = String(q0);
+        if (fmt && !/\b(f|format|legal):/i.test(q)) q += ` f:${fmt}`;
+        try {
+          const res = await fetch(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&order=edhrec&unique=cards`);
+          if (!res.ok) { parts.push(`QUERY: ${q}\n(no results)`); continue; }
+          const data = await res.json();
+          const lines = (data.data || []).slice(0, 12).map(c => {
+            const o = (c.oracle_text || c.card_faces?.map(f => f.oracle_text).join(' // ') || '').replace(/\n/g, ' ').slice(0, 170);
+            return `- ${c.name} ${c.mana_cost || ''} | ${c.type_line} | ${o} | €${c.prices?.eur || '?'}`;
+          });
+          parts.push(`QUERY: ${q} (${data.total_cards} total)\n${lines.join('\n')}`);
+        } catch (e) { parts.push(`QUERY: ${q}\n(search failed)`); }
+      }
+      return parts.join('\n\n') || '(no queries)';
+    }
+
+    async function aiResolveActions(deck, acts) {
+      const valid = (Array.isArray(acts) ? acts : []).filter(a => a && ['add', 'remove', 'set'].includes(a.op) && a.name);
+      const findEntry = (n) => (deck.entries || []).find(e => e.name.toLowerCase() === n.toLowerCase() || frontFace(e.name) === frontFace(n));
+      const need = valid.filter(a => a.op !== 'remove' && !findEntry(a.name) && !BASIC_RESOURCES.mtg.find(b => b.name.toLowerCase() === a.name.toLowerCase())).map(a => a.name);
+      let map = new Map();
+      if (need.length) { try { map = (await scryfallResolveNames(need)).out; } catch (e) {} }
+      const cmdrCI = new Set(); (deck.entries || []).filter(e => e.commander).forEach(e => (e.ci || []).forEach(c => cmdrCI.add(c)));
+      return valid.map(a => {
+        const qty = Math.max(1, parseInt(a.qty || 1, 10) || 1);
+        const ex = findEntry(a.name);
+        const r = { op: a.op, name: a.name, qty, status: 'ok', warn: [], checked: true };
+        if (a.op === 'remove') {
+          if (!ex) { r.status = 'notindeck'; r.checked = false; } else r.name = ex.name;
+          return r;
+        }
+        if (ex) { r.name = ex.name; r.card = null; return r; }
+        const basic = BASIC_RESOURCES.mtg.find(b => b.name.toLowerCase() === a.name.toLowerCase());
+        if (basic) { r.name = basic.name; r.entry = { ...basic, qty }; return r; }
+        const c = lookupResolved(map, a.name);
+        if (!c) { r.status = 'notfound'; r.checked = false; return r; }
+        r.name = c.name; r.entry = entryFromScryfall(c, qty);
+        const fmt = deck.legalFormat;
+        if (fmt && c.legalities && !['legal', 'restricted'].includes(c.legalities[fmt])) r.warn.push(`not legal in ${fmt}`);
+        if (cmdrCI.size && (c.color_identity || []).some(x => !cmdrCI.has(x))) r.warn.push('outside commander colours');
+        if (/commander/i.test(deck.format || '') && qty > 1 && !isUnlimitedBasicResource('mtg', c.name)) r.warn.push('singleton format');
+        return r;
+      });
+    }
+
+    function aiMd(src) {
+      const inl = (s) => s.replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+      let out = '', inList = false;
+      for (const ln of aiEsc(src).split('\n')) {
+        const li = ln.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+        if (li) { if (!inList) { out += '<ul>'; inList = true; } out += `<li>${inl(li[1])}</li>`; continue; }
+        if (inList) { out += '</ul>'; inList = false; }
+        const hd = ln.match(/^#{1,4}\s+(.*)$/);
+        if (hd) { out += `<div style="font-weight:800; color:var(--neon); margin-top:6px;">${inl(hd[1])}</div>`; continue; }
+        out += ln.trim() ? inl(ln) + '<br>' : '<div style="height:5px;"></div>';
+      }
+      return out + (inList ? '</ul>' : '');
+    }
+
+    function renderAiChat(scrollBottom) {
+      const log = document.getElementById('aiChatLog');
+      const deck = decks.find(d => d.id === activeDeckId);
+      if (!log || !deck) return;
+      const prevTop = log.scrollTop;
+      const hist = aiChats[deck.id] || [];
+      const live = aiLive[deck.id] || [];
+      const fmtSel = document.getElementById('aiLegalFormat');
+      if (fmtSel && document.activeElement !== fmtSel) fmtSel.value = deck.legalFormat || '';
+      document.getElementById('aiUseVault').checked = !!aiSettings.useVault;
+      let html = '';
+      if (!hist.length) {
+        html = `<div class="ai-msg bot">${aiConfigured()
+          ? 'Ask me anything about this deck — build it from scratch, upgrade it, fix the mana base, find combos, plan the sideboard. I can search all of Scryfall and propose changes you can apply with one tap.'
+          : 'Connect an AI model (⚙ above) to unlock the full assistant: free-form chat, whole-deck building, Scryfall search and one-tap edits. Until then the quick buttons use the basic Scryfall helper.'}</div>`;
+      }
+      hist.forEach((m, i) => {
+        if (m.role === 'user') { html += `<div class="ai-msg user">${aiEsc(m.content).replace(/\n/g, '<br>')}</div>`; return; }
+        let acts = '';
+        const l = live[i];
+        if (l?.actions?.length) {
+          acts = `<div class="ai-actions-box"><div style="font-size:11px; font-weight:800; color:var(--neon);">Proposed changes${l.applied ? ' — ✅ applied' : ''}</div>` +
+            l.actions.map((a, j) => {
+              const sign = a.op === 'add' ? `+${a.qty}` : (a.op === 'remove' ? `−${a.qty}` : `=${a.qty}`);
+              const note = a.status === 'notfound' ? '<span class="ai-warn">✕ card not found</span>' : (a.status === 'notindeck' ? '<span class="ai-warn">✕ not in deck</span>' : a.warn.map(w => `<span class="ai-warn">⚠ ${aiEsc(w)}</span>`).join(' '));
+              const e = a.entry || {};
+              return `<div class="deck-row" data-hover-game="mtg" data-hover-name="${aiEsc(a.name)}" data-hover-set="${aiEsc(e.setCode || '')}" data-hover-num="${aiEsc(e.number || '')}" data-hover-price="${e.priceEur || 0}" data-hover-img="${aiEsc(e.image || '')}">
+                <label style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;"><input type="checkbox" data-ai-act="${i}:${j}" ${a.checked && !l.applied ? 'checked' : ''} ${a.status !== 'ok' || l.applied ? 'disabled' : ''} />
+                <span class="mono" style="font-size:11px; color:${a.op === 'remove' ? 'var(--danger)' : 'var(--emerald)'};">${sign}</span>
+                <span class="deck-hover-name" style="font-size:12px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${aiEsc(a.name)}</span></label>${note}</div>`;
+            }).join('') +
+            (l.applied ? '' : `<button type="button" class="btn-neon" style="align-self:flex-start; padding:6px 12px; font-size:11px;" data-ai-apply="${i}">Apply selected</button>`) + '</div>';
+        }
+        html += `<div class="ai-msg bot">${aiMd(m.content)}${acts}</div>`;
+      });
+      if (aiBusy) html += `<div class="ai-msg bot ai-typing" id="aiTyping">${aiEsc(window._aiStatusText || '🤖 Thinking...')}</div>`;
+      log.innerHTML = html;
+      log.scrollTop = scrollBottom ? log.scrollHeight : prevTop;
+    }
+
+    async function aiChatSend(text) {
+      const deck = decks.find(d => d.id === activeDeckId);
+      text = (text || '').trim();
+      if (!deck || !text || aiBusy) return;
+      const input = document.getElementById('deckAiPromptInput');
+      const hist = (aiChats[deck.id] = aiChats[deck.id] || []);
+      const live = (aiLive[deck.id] = aiLive[deck.id] || []);
+      hist.push({ role: 'user', content: text, raw: text });
+      input.value = '';
+      aiBusy = true; window._aiStatusText = '🤖 Thinking...'; renderAiChat(true);
+      try {
+        const system = buildAiSystemPrompt(deck);
+        let msgs = hist.slice(-24).map(m => ({ role: m.role, content: m.raw || m.content }));
+        while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+        let reply = '', rounds = 0;
+        for (;;) {
+          reply = await callLLM(system, msgs);
+          const q = aiExtractBlock(reply, 'scryfall');
+          if (q && rounds < 3) {
+            rounds++;
+            window._aiStatusText = `🔎 Searching Scryfall (${rounds})...`; renderAiChat(true);
+            const results = await aiRunScryfallQueries(q, deck);
+            msgs = [...msgs, { role: 'assistant', content: reply }, { role: 'user', content: `SCRYFALL RESULTS (automatic, not written by the user):\n${results}\n\nContinue answering the user's last request using these.` }];
+            continue;
+          }
+          break;
+        }
+        const acts = aiExtractBlock(reply, 'actions');
+        const resolved = acts ? await aiResolveActions(deck, acts) : [];
+        hist.push({ role: 'assistant', content: aiStripBlocks(reply) || 'Done.', raw: reply.replace(/```scryfall[\s\S]*?```/gi, '').trim() });
+        live[hist.length - 1] = { actions: resolved, applied: false };
+        aiSaveChats();
+      } catch (e) {
+        hist.pop(); input.value = text;
+        const st = document.getElementById('deckAiBotMessage');
+        st.style.color = 'var(--danger)'; st.innerHTML = `⚠ ${aiEsc(e.message || 'AI request failed')} — check ⚙ settings (key / model).`;
+      } finally { aiBusy = false; renderAiChat(true); }
+    }
+
+    function aiApplyActions(msgIdx) {
+      const deck = decks.find(d => d.id === activeDeckId);
+      const l = (aiLive[activeDeckId] || [])[msgIdx];
+      if (!deck || !l || l.applied) return;
+      let n = 0;
+      l.actions.forEach((a, j) => {
+        const cb = document.querySelector(`[data-ai-act="${msgIdx}:${j}"]`);
+        if (!cb || !cb.checked || a.status !== 'ok') return;
+        const ex = deck.entries.find(e => e.name.toLowerCase() === a.name.toLowerCase());
+        if (a.op === 'add') { if (ex) ex.qty += a.qty; else if (a.entry) deck.entries.push({ ...a.entry }); }
+        else if (a.op === 'set') { if (ex) ex.qty = a.qty; else if (a.entry) deck.entries.push({ ...a.entry, qty: a.qty }); }
+        else if (a.op === 'remove' && ex) ex.qty -= a.qty;
+        n++;
+      });
+      deck.entries = deck.entries.filter(e => Number(e.qty) > 0);
+      l.applied = true;
+      saveState(); renderDeckView(); renderAiChat();
+      const st = document.getElementById('deckAiBotMessage'); st.style.color = ''; st.innerHTML = `✅ Applied ${n} change(s) to <strong>${aiEsc(deck.name)}</strong>.`;
+    }
+
+    function aiHandleSend(text) {
+      text = (text || '').trim(); if (!text) return;
+      const low = text.toLowerCase();
+      const localTool = low.includes('auto-balance basic') || low.includes('from my own vault');
+      if (localTool || !aiConfigured()) {
+        if (!localTool) { const st = document.getElementById('deckAiBotMessage'); st.style.color = ''; st.innerHTML = 'ℹ Using the basic Scryfall helper. Connect an AI model in ⚙ for the full assistant.'; }
+        runAiDeckBuilderBot(text).then(() => { const st = document.getElementById('deckAiBotMessage'); if (localTool && aiConfigured()) st.innerHTML += ' <span style="color:var(--text-dim);">(local tool)</span>'; });
+        document.getElementById('deckAiPromptInput').value = '';
+        return;
+      }
+      aiChatSend(text);
+    }
+
+    function openAiSettings() {
+      document.getElementById('aiProvider').value = aiSettings.provider;
+      document.getElementById('aiApiKey').value = aiSettings.apiKey || '';
+      document.getElementById('aiModel').value = aiSettings.model || '';
+      document.getElementById('aiBaseUrl').value = aiSettings.baseUrl || '';
+      document.getElementById('aiBaseUrlRow').classList.toggle('hidden', aiSettings.provider !== 'openai');
+      document.getElementById('aiSettingsStatus').classList.add('hidden');
+      document.getElementById('aiSettingsModal').classList.remove('hidden');
+    }
+    function readAiSettingsForm() {
+      return { provider: document.getElementById('aiProvider').value, apiKey: document.getElementById('aiApiKey').value.trim(), model: document.getElementById('aiModel').value.trim(), baseUrl: document.getElementById('aiBaseUrl').value.trim() };
+    }
+
 
     // ==================== CARD DETAILS MODAL ====================
     function renderLanguageDropdownHTML(selectedCode) {
@@ -7722,21 +8369,48 @@
       }
     });
 
-    // AI Bot Prompt & Quick Chips
-    document.getElementById('deckAiSendBtn').addEventListener('click', () => {
-      runAiDeckBuilderBot(document.getElementById('deckAiPromptInput').value);
+    // ---- wiring ----
+    document.getElementById('openImportDeckBtn').addEventListener('click', () => {
+      ['importDeckUrl', 'importDeckText', 'importDeckName'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('importDeckStatus').classList.add('hidden');
+      document.getElementById('importDeckModal').classList.remove('hidden');
     });
+    document.getElementById('confirmImportDeckBtn').addEventListener('click', runDeckImport);
+    document.getElementById('importDeckUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runDeckImport(); } });
+
+    document.getElementById('deckAiSendBtn').addEventListener('click', () => aiHandleSend(document.getElementById('deckAiPromptInput').value));
     document.getElementById('deckAiPromptInput').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        runAiDeckBuilderBot(document.getElementById('deckAiPromptInput').value);
-      }
+      if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); aiHandleSend(document.getElementById('deckAiPromptInput').value); }
     });
-    document.querySelectorAll('[data-ai-prompt]').forEach(chip => {
-      chip.addEventListener('click', () => {
-        document.getElementById('deckAiPromptInput').value = chip.dataset.aiPrompt;
-        runAiDeckBuilderBot(chip.dataset.aiPrompt);
-      });
+    document.querySelectorAll('[data-ai-prompt]').forEach(chip => chip.addEventListener('click', () => aiHandleSend(chip.dataset.aiPrompt)));
+    document.getElementById('aiSettingsBtn').addEventListener('click', openAiSettings);
+    document.getElementById('aiClearChatBtn').addEventListener('click', () => {
+      if (!confirm('Clear this deck\'s AI conversation?')) return;
+      delete aiChats[activeDeckId]; delete aiLive[activeDeckId]; aiSaveChats(); renderAiChat(true);
+    });
+    document.getElementById('aiProvider').addEventListener('change', (e) => {
+      const p = e.target.value;
+      document.getElementById('aiModel').value = AI_DEFAULTS[p].model;
+      document.getElementById('aiBaseUrlRow').classList.toggle('hidden', p !== 'openai');
+    });
+    document.getElementById('aiSaveSettingsBtn').addEventListener('click', () => {
+      Object.assign(aiSettings, readAiSettingsForm()); aiSaveSettings(); closeModal('aiSettingsModal'); renderAiChat();
+    });
+    document.getElementById('aiTestBtn').addEventListener('click', async () => {
+      const st = document.getElementById('aiSettingsStatus'); const prev = { ...aiSettings };
+      Object.assign(aiSettings, readAiSettingsForm());
+      st.classList.remove('hidden'); st.style.color = 'var(--neon)'; st.textContent = 'Testing...';
+      try { const r = await callLLM('Reply with the single word OK.', [{ role: 'user', content: 'ping' }]); st.textContent = '✅ Connected: ' + r.slice(0, 40); }
+      catch (e) { st.style.color = 'var(--danger)'; st.textContent = '⚠ ' + e.message; }
+      finally { aiSettings = prev; }
+    });
+    document.getElementById('aiLegalFormat').addEventListener('change', (e) => {
+      const d = decks.find(x => x.id === activeDeckId); if (d) { d.legalFormat = e.target.value; saveState(); }
+    });
+    document.getElementById('aiUseVault').addEventListener('change', (e) => { aiSettings.useVault = e.target.checked; aiSaveSettings(); });
+    document.addEventListener('click', (e) => {
+      const ap = e.target.closest('[data-ai-apply]');
+      if (ap) aiApplyActions(Number(ap.dataset.aiApply));
     });
 
     document.getElementById('addMissingToWishBtn').addEventListener('click', () => {
