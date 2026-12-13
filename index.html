@@ -3540,6 +3540,7 @@
     let deckAddSource = 'vault';
     let wishFilterGame = 'mtg';
     let addModalDestination = 'collection';
+    const API_SETS_CACHE = { mtg: null };
 
     // ==================== HELPERS ====================
     const aiEsc = (s) => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -7639,7 +7640,6 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
     }
 
     // ==================== MULTI-API SET AUTOCOMPLETE & LIVE SEARCH ====================
-    const API_SETS_CACHE = { mtg: null };
 
     async function populateSetDatalistForGame(game) {
       const datalist = document.getElementById('apiSetDatalist');
