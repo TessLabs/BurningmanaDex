@@ -1059,6 +1059,15 @@
       line-height: 1.45;
     }
 
+    /* Community decks + inbox */
+    .comm-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
+    .comm-deck-card { background: var(--bg-input); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; cursor: pointer; transition: border-color .15s, transform .15s; }
+    .comm-deck-card:hover { border-color: var(--neon-border); transform: translateY(-2px); }
+    .comm-deck-cover { height: 120px; background: #0b0b0f; overflow: hidden; }
+    .comm-deck-cover img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 22%; }
+    .msg-b { max-width: 88%; padding: 8px 10px; border-radius: 10px; font-size: 12px; line-height: 1.5; border: 1px solid var(--border); background: rgba(9,9,11,.72); word-break: break-word; align-self: flex-start; }
+    .msg-b.me { align-self: flex-end; background: var(--mtg-bg); border-color: var(--mtg-border); }
+
     /* Real AI chat + import */
     .ai-chat-log { display: flex; flex-direction: column; gap: 8px; max-height: 360px; min-height: 90px; overflow-y: auto; padding: 2px; }
     .ai-msg { font-size: 12px; line-height: 1.5; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); word-break: break-word; }
@@ -1351,7 +1360,7 @@
           <button class="nav-btn" id="nav-decks" data-tab="decks">Decks</button>
           <button class="nav-btn" id="nav-wishlist" data-tab="wishlist">Wish List</button>
           <button class="nav-btn" id="nav-market" data-tab="market">Market <span class="nav-badge-drop hidden" id="navDropCountBadge">0</span></button>
-          <button class="nav-btn" id="nav-community" data-tab="community">Community <span class="nav-badge-drop hidden" id="navCommunityMatchBadge">0</span></button>
+          <button class="nav-btn" id="nav-community" data-tab="community">Community <span class="nav-badge-drop hidden" id="navCommunityMatchBadge">0</span> <span class="nav-badge-drop hidden" id="navInboxBadge">✉ 0</span></button>
         </nav>
 
         <div class="header-actions">
@@ -1802,6 +1811,7 @@
                 </select>
                 <button type="button" class="btn-secondary" id="shuffleSuggestedBtn" title="Shuffle suggested order">↻ Shuffle</button>
               </div>
+              <button type="button" class="btn-neon" id="openAiBuilderBtn" title="Create a deck together with the AI assistant">🤖 AI Deck Builder</button>
               <button type="button" class="btn-secondary" id="openImportDeckBtn" title="Import a deck from MTGGoldfish, Moxfield, Archidekt, MTGDecks...">🔗 Import from Link</button>
               <button type="button" class="btn-neon" id="openNewDeckBtn">+ New Deck</button>
             </div>
@@ -1826,6 +1836,8 @@
               <span class="page-indicator" id="deckFormatBadge">Commander (100)</span>
             </div>
             <div class="filter-right">
+              <button type="button" class="btn-secondary" id="shareDeckBtn" title="Publish this deck to the Community">🌐 Share Deck</button>
+              <button type="button" class="btn-neon" id="openAiChatBtn">🤖 AI Assistant</button>
               <button type="button" class="btn-neon" id="runAiDeckCoachBtn">✦ AI Deck Feedback</button>
               <button type="button" class="btn-secondary" id="addMissingToWishBtn" style="color:#facc15;">★ Send Missing to Wish List</button>
               <button type="button" class="btn-secondary" id="deleteCurrentDeckBtn" style="color:var(--danger);">Delete Deck</button>
@@ -2188,8 +2200,9 @@
 
       <!-- ==================== VIEW 6: COMMUNITY & TRADE HUB ==================== -->
       <div id="view-community" class="hidden" style="display:flex; flex-direction:column; gap:20px;">
+        <div class="comm-tabs"><button type="button" class="btn-neon" data-comm-tab="hub">⇄ Trade Hub</button><button type="button" class="btn-secondary" data-comm-tab="decks">📚 Shared Decks</button><button type="button" class="btn-secondary" data-comm-tab="inbox">✉ Inbox <span class="nav-badge-drop hidden" id="inboxTabBadge">0</span></button></div>
         <!-- Smart Trade Match Engine -->
-        <section class="workspace-box">
+        <section class="workspace-box" data-comm-pane="hub">
           <div class="workspace-header">
             <div class="ws-left">
               <div class="ws-icon" style="background:var(--neon-bg); color:var(--neon); border:1px solid var(--neon-border);">⇄</div>
@@ -2226,7 +2239,7 @@
           </div>
         </section>
         <!-- My Public Sharing Settings -->
-        <section class="workspace-box">
+        <section class="workspace-box" data-comm-pane="hub">
           <div class="workspace-header" style="padding-bottom:10px;">
             <div>
               <h3 style="font-size:15px; font-weight:800;">My Community Sharing Settings</h3>
@@ -2261,7 +2274,7 @@
         </section>
 
         <!-- Community Members Directory -->
-        <section class="workspace-box">
+        <section class="workspace-box" data-comm-pane="hub">
           <div class="workspace-header">
             <div>
               <h3 style="font-size:16px; font-weight:800;">Players &amp; Trade Binders</h3>
@@ -2271,6 +2284,39 @@
           </div>
 
           <div id="communityMembersGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:16px;"></div>
+        </section>
+
+        <!-- Shared Decks -->
+        <section class="workspace-box hidden" data-comm-pane="decks">
+          <div class="workspace-header">
+            <div>
+              <h3 style="font-size:16px; font-weight:800;">Shared Decks</h3>
+              <p style="font-size:11px; color:var(--text-muted);">Publish your decks, browse other players' lists, like them and copy them to your own library</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <input type="text" id="commDeckSearch" class="input-dark" style="min-width:220px;" placeholder="Filter by deck, @user or card..." />
+              <select id="commDeckSort" class="select-dark"><option value="new">Newest</option><option value="likes">Most liked</option><option value="copies">Most copied</option></select>
+            </div>
+          </div>
+          <div id="commMyDecks" style="margin-bottom:14px;"></div>
+          <div id="commDecksGrid" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(250px, 1fr)); gap:14px;"></div>
+        </section>
+
+        <!-- Inbox -->
+        <section class="workspace-box hidden" data-comm-pane="inbox">
+          <div class="workspace-header">
+            <div>
+              <h3 style="font-size:16px; font-weight:800;" id="inboxTitle">Inbox</h3>
+              <p style="font-size:11px; color:var(--text-muted);">Messages and trade proposals with other players</p>
+            </div>
+            <button type="button" class="btn-secondary hidden" id="inboxBackBtn">← Conversations</button>
+          </div>
+          <div id="inboxBody" style="display:flex; flex-direction:column; gap:8px;"></div>
+          <div id="inboxComposer" class="hidden" style="display:flex; gap:8px; align-items:flex-end; margin-top:12px;">
+            <textarea id="inboxInput" class="input-dark search-grow" rows="2" placeholder="Write a message..."></textarea>
+            <button type="button" class="btn-secondary" id="inboxTradeBtn">⇄ Propose Trade</button>
+            <button type="button" class="btn-neon" id="inboxSendBtn">Send</button>
+          </div>
         </section>
       </div>
       <!-- ==================== DEDICATED POKÉMON VIEW ==================== -->
@@ -2671,6 +2717,46 @@
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
           <button type="button" class="btn-secondary" data-close="newDeckModal">Cancel</button>
           <button type="button" class="btn-neon" id="confirmCreateDeckBtn">Create Deck</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="communityDeckModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <h3 style="font-size:17px; font-weight:800;" id="commDeckModalTitle">Deck</h3>
+          <p style="font-size:11.5px; color:var(--text-muted);" id="commDeckModalSub"></p>
+        </div>
+        <button type="button" class="btn-secondary" data-close="communityDeckModal">✕</button>
+      </div>
+      <div class="modal-body" id="commDeckModalBody" style="display:flex; flex-direction:column; gap:12px;"></div>
+    </div>
+  </div>
+
+  <div id="tradeProposalModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 style="font-size:17px; font-weight:800;" id="tradeModalTitle">Propose Trade</h3>
+        <button type="button" class="btn-secondary" data-close="tradeProposalModal">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="community-match-grid">
+          <div class="match-panel">
+            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; font-weight:800; color:#fb923c;">You give</span><span class="mono" style="font-size:11px;" id="tradeGiveTotal">€0.00</span></div>
+            <div id="tradeGiveList" style="display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto;"></div>
+          </div>
+          <div class="match-panel">
+            <div style="display:flex; justify-content:space-between;"><span style="font-size:13px; font-weight:800; color:var(--neon);">You get</span><span class="mono" style="font-size:11px;" id="tradeGetTotal">€0.00</span></div>
+            <div id="tradeGetList" style="display:flex; flex-direction:column; gap:6px; max-height:260px; overflow-y:auto;"></div>
+          </div>
+        </div>
+        <div class="mono" style="font-size:11px; color:var(--neon);" id="tradeDiff"></div>
+        <textarea id="tradeNote" class="input-dark" rows="2" placeholder="Add a note (optional)..."></textarea>
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button type="button" class="btn-secondary" data-close="tradeProposalModal">Cancel</button>
+          <button type="button" class="btn-neon" id="tradeSendBtn">Send Proposal</button>
         </div>
       </div>
     </div>
@@ -3541,6 +3627,8 @@
     let wishFilterGame = 'mtg';
     let addModalDestination = 'collection';
     const API_SETS_CACHE = { mtg: null };
+    const commMe = () => currentUser?.id || '';
+    let communityDecks = [], communityDecksError = '', myDeckLikes = new Set(), commMessages = [], commMessagesError = '', commPane = 'hub', inboxPeer = null, inboxPeerName = '', tradeDraft = null;
 
     // ==================== HELPERS ====================
     const aiEsc = (s) => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -3552,7 +3640,7 @@
     const AI_DEFAULTS = {
       anthropic: { model: 'claude-sonnet-5-5' },
       openai: { model: 'gpt-4.1', baseUrl: 'https://api.openai.com/v1' },
-      gemini: { model: 'gemini-2.5-flash' }
+      gemini: { model: 'gemini-3.5-flash' }
     };
     let aiSettings = Object.assign({ provider: 'anthropic', apiKey: '', model: AI_DEFAULTS.anthropic.model, baseUrl: AI_DEFAULTS.openai.baseUrl, useVault: true }, lsJson(AI_SETTINGS_KEY, {}));
     let aiChats = lsJson(AI_CHATS_KEY, {});
@@ -4226,6 +4314,9 @@
       if (tab === 'community') {
         renderCommunityView();
         fetchCommunityProfiles();
+        fetchMessages();
+        fetchCommunityDecks();
+        setCommPane(commPane);
       }
     }
 
@@ -5011,6 +5102,10 @@
         </div>
       `;
 
+      if (!isMe) {
+        const mine = communityDecks.filter(d => d.user_id === profile.user_id);
+        document.getElementById('commModalBody').insertAdjacentHTML('afterbegin', `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px;"><button type="button" class="btn-neon" data-comm-trade="${profile.user_id}">⇄ Propose Trade</button><button type="button" class="btn-secondary" data-comm-msg="${profile.user_id}">✉ Message</button>${mine.length ? mine.map(d => `<button type="button" class="btn-secondary" data-comm-view="${d.id}">📚 ${aiEsc(d.name)}</button>`).join('') : ''}</div>`);
+      }
       document.getElementById('communityProfileModal').classList.remove('hidden');
     }
 
@@ -7214,8 +7309,8 @@
         return (j.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
       }
       if (s.provider === 'gemini') {
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.model)}:generateContent?key=${encodeURIComponent(s.apiKey)}`, {
-          method: 'POST', headers: { 'content-type': 'application/json' },
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.model)}:generateContent`, {
+          method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': s.apiKey },
           body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) })
         });
         const j = await res.json().catch(() => ({}));
@@ -7466,6 +7561,265 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
     }
     function readAiSettingsForm() {
       return { provider: document.getElementById('aiProvider').value, apiKey: document.getElementById('aiApiKey').value.trim(), model: document.getElementById('aiModel').value.trim(), baseUrl: document.getElementById('aiBaseUrl').value.trim() };
+    }
+
+
+    // ==================== COMMUNITY: SHARED DECKS ====================
+    const commEur = (n) => '€' + Number(n || 0).toFixed(2);
+    const commHoverAttrs = (c) => `data-hover-game="mtg" data-hover-name="${aiEsc(c.name)}" data-hover-set="${aiEsc(c.setCode || '')}" data-hover-num="${aiEsc(c.number || '')}" data-hover-price="${Number(c.priceEur || 0)}" data-hover-img="${aiEsc(c.image || '')}"`;
+    const commNeedCloud = () => { if (!sb || !currentUser) { alert('Sign in with your Cloud account to use the Community.'); return true; } return false; };
+    const commSetupHint = (msg) => `⚠ ${aiEsc(msg)}<br>Run <code>community_decks_and_messages.sql</code> in your Supabase SQL Editor if you haven't yet.`;
+
+    function setCommPane(name) {
+      commPane = name;
+      document.querySelectorAll('[data-comm-pane]').forEach(s => s.classList.toggle('hidden', s.dataset.commPane !== name));
+      document.querySelectorAll('[data-comm-tab]').forEach(b => { const on = b.dataset.commTab === name; b.classList.toggle('btn-neon', on); b.classList.toggle('btn-secondary', !on); });
+      if (name === 'decks') { renderCommunityDecks(); fetchCommunityDecks(); }
+      if (name === 'inbox') { renderInbox(); fetchMessages(); }
+    }
+
+    function buildDeckSharePayload(deck) {
+      const clean = (e) => ({ name: e.name, setCode: e.setCode || '', number: e.number || '', qty: Number(e.qty || 1), cmc: Number(e.cmc || 0), priceEur: Number(e.priceEur || 0), image: (e.image && !String(e.image).startsWith('data:')) ? e.image : '', typeLine: e.typeLine || '', ci: e.ci || [], colors: e.colors || [], commander: !!e.commander });
+      const entries = (deck.entries || []).map(clean);
+      const side = (deck.sideboard || []).map(clean);
+      const cover = (entries.find(e => e.commander && e.image) || entries.filter(e => e.image).sort((a, b) => b.priceEur - a.priceEur)[0] || {}).image || '';
+      return {
+        name: deck.name, format: deck.format || '', legal_format: deck.legalFormat || '', target_count: deck.targetCount || 60,
+        colors: detectDeckColorsFromEntries(deck), entries, sideboard: side,
+        card_count: entries.reduce((s, e) => s + e.qty, 0),
+        price_eur: Math.round(entries.reduce((s, e) => s + e.priceEur * e.qty, 0) * 100) / 100,
+        cover_image: cover
+      };
+    }
+
+    async function publishCommunityDeck(deckId) {
+      if (commNeedCloud()) return;
+      const deck = decks.find(d => d.id === deckId);
+      if (!deck || !(deck.entries || []).length) { alert('Add some cards to the deck before sharing it.'); return; }
+      const existing = communityDecks.find(d => d.user_id === commMe() && d.local_deck_id === deckId);
+      let description = existing?.description || '';
+      if (!existing) { const r = prompt('Short description for your shared deck (optional):', ''); if (r === null) return; description = r.trim(); }
+      const row = { user_id: commMe(), username: extractDisplayUsername(currentUser), local_deck_id: deckId, description, updated_at: new Date().toISOString(), ...buildDeckSharePayload(deck) };
+      const { error } = await sb.from('community_decks').upsert(row, { onConflict: 'user_id,local_deck_id' });
+      if (error) { alert('Could not share deck: ' + error.message + '\n\nRun community_decks_and_messages.sql in Supabase first.'); return; }
+      await fetchCommunityDecks();
+      alert(existing ? `Updated "${deck.name}" in the Community.` : `"${deck.name}" is now public in Community → Shared Decks!`);
+    }
+
+    async function unpublishCommunityDeck(deckId) {
+      if (commNeedCloud() || !confirm('Remove this deck from the Community? (likes will be lost)')) return;
+      const { error } = await sb.from('community_decks').delete().eq('user_id', commMe()).eq('local_deck_id', deckId);
+      if (error) { alert(error.message); return; }
+      await fetchCommunityDecks();
+    }
+
+    async function fetchCommunityDecks() {
+      if (!sb || !currentUser) return;
+      const { data, error } = await sb.from('community_decks').select('*').order('created_at', { ascending: false }).limit(200);
+      if (error) { communityDecksError = error.message; } else {
+        communityDecksError = ''; communityDecks = data || [];
+        const lk = await sb.from('community_deck_likes').select('deck_id').eq('user_id', commMe());
+        myDeckLikes = new Set((lk.data || []).map(x => x.deck_id));
+      }
+      if (activeTab === 'community' && commPane === 'decks') renderCommunityDecks();
+    }
+
+    function renderCommunityDecks() {
+      const grid = document.getElementById('commDecksGrid'); if (!grid) return;
+      // my decks (publish controls)
+      const mineBox = document.getElementById('commMyDecks');
+      mineBox.innerHTML = `<div class="mono" style="font-size:11px; color:var(--neon); text-transform:uppercase; margin-bottom:6px;">My decks</div>` +
+        (decks.length ? `<div style="display:flex; flex-wrap:wrap; gap:8px;">` + decks.map(d => {
+          const pub = communityDecks.find(x => x.user_id === commMe() && x.local_deck_id === d.id);
+          return `<div class="deck-row" style="gap:10px;"><span style="font-size:12px; font-weight:700;">${aiEsc(d.name)} ${pub ? '<span class="ai-warn" style="color:var(--emerald);">● public</span>' : ''}</span>
+            <span style="display:flex; gap:6px;"><button type="button" class="btn-secondary" style="padding:3px 8px; font-size:11px;" data-comm-publish="${aiEsc(d.id)}">${pub ? '↻ Update' : '🌐 Share'}</button>${pub ? `<button type="button" class="btn-secondary" style="padding:3px 8px; font-size:11px;" data-comm-unpublish="${aiEsc(d.id)}">✕</button>` : ''}</span></div>`;
+        }).join('') + '</div>' : '<div style="font-size:11px; color:var(--text-dim);">Create a deck in the Decks tab first.</div>');
+      if (communityDecksError) { grid.innerHTML = `<div style="grid-column:1/-1; font-size:12px; color:var(--danger);">${commSetupHint(communityDecksError)}</div>`; return; }
+      const q = (document.getElementById('commDeckSearch').value || '').trim().toLowerCase();
+      const sort = document.getElementById('commDeckSort').value;
+      let list = communityDecks.filter(d => !q || d.name.toLowerCase().includes(q) || (d.username || '').toLowerCase().includes(q) || (d.entries || []).some(e => e.name.toLowerCase().includes(q)));
+      list.sort((a, b) => sort === 'likes' ? b.likes_count - a.likes_count : sort === 'copies' ? b.copies_count - a.copies_count : new Date(b.created_at) - new Date(a.created_at));
+      if (!list.length) { grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:34px 14px; font-size:12px; color:var(--text-dim); background:var(--bg-input); border:1px dashed var(--border); border-radius:12px;">No shared decks yet. Be the first — press 🌐 Share on one of your decks above.</div>`; return; }
+      grid.innerHTML = list.map(d => {
+        const liked = myDeckLikes.has(d.id);
+        return `<div class="comm-deck-card" data-comm-view="${d.id}">
+          <div class="comm-deck-cover">${d.cover_image ? `<img src="${aiEsc(d.cover_image)}" loading="lazy" />` : '<div style="display:flex; height:100%; align-items:center; justify-content:center; font-size:28px;">🃏</div>'}</div>
+          <div style="padding:10px; display:flex; flex-direction:column; gap:5px;">
+            <div style="font-size:13px; font-weight:800; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${aiEsc(d.name)}</div>
+            <div style="font-size:11px; color:var(--text-muted);">@${aiEsc(d.username)} · ${aiEsc(d.format || '')}</div>
+            <div class="mono" style="font-size:10.5px; color:var(--text-dim);">${d.card_count} cards · ${commEur(d.price_eur)} · ${(d.colors || []).join('') || '—'}</div>
+            ${d.description ? `<div style="font-size:11px; color:var(--text-muted); max-height:32px; overflow:hidden;">${aiEsc(d.description)}</div>` : ''}
+            <div style="display:flex; gap:6px; margin-top:4px;">
+              <button type="button" class="${liked ? 'btn-neon' : 'btn-secondary'}" style="padding:4px 9px; font-size:11px;" data-comm-like="${d.id}">♥ ${d.likes_count}</button>
+              <button type="button" class="btn-secondary" style="padding:4px 9px; font-size:11px;" data-comm-copy="${d.id}">⧉ Copy <span class="mono">${d.copies_count}</span></button>
+            </div></div></div>`;
+      }).join('');
+    }
+
+    async function toggleDeckLike(id) {
+      if (commNeedCloud()) return;
+      const d = communityDecks.find(x => x.id === id); if (!d) return;
+      const had = myDeckLikes.has(id);
+      if (had) { myDeckLikes.delete(id); d.likes_count = Math.max(0, d.likes_count - 1); } else { myDeckLikes.add(id); d.likes_count++; }
+      renderCommunityDecks(); if (!document.getElementById('communityDeckModal').classList.contains('hidden')) openCommunityDeckModal(id);
+      const q = had ? sb.from('community_deck_likes').delete().eq('deck_id', id).eq('user_id', commMe()) : sb.from('community_deck_likes').insert({ deck_id: id, user_id: commMe() });
+      const { error } = await q; if (error) { console.warn(error.message); fetchCommunityDecks(); }
+    }
+
+    function copyCommunityDeck(id) {
+      const d = communityDecks.find(x => x.id === id); if (!d) return;
+      const fix = (e) => ({ ...e, image: e.image || makeFallbackCardArt('mtg', e.name, e.setCode, e.number, 'Card') });
+      const nd = { id: `deck-${Date.now()}`, game: 'mtg', name: `${d.name} (by @${d.username})`, format: d.format || 'Standard / Modern (60)', targetCount: d.target_count || 60, legalFormat: d.legal_format || '',
+        notes: `Copied from @${d.username}'s shared deck`, entries: (d.entries || []).map(fix), sideboard: (d.sideboard || []).map(fix) };
+      decks.unshift(nd); saveState();
+      if (sb) sb.rpc('increment_deck_copies', { p_deck: id }).then(() => {});
+      d.copies_count++; renderCommunityDecks();
+      if (confirm(`"${d.name}" was copied to your decks. Open it now?`)) { closeModal('communityDeckModal'); deckLibraryBrowseMode = 'my'; switchTab('decks'); openDeckEditor(nd.id); }
+    }
+
+    function openCommunityDeckModal(id) {
+      const d = communityDecks.find(x => x.id === id); if (!d) return;
+      const isMe = d.user_id === commMe(); const liked = myDeckLikes.has(id);
+      const sorted = (d.entries || []).slice().sort((a, b) => (b.commander ? 1 : 0) - (a.commander ? 1 : 0) || a.cmc - b.cmc || a.name.localeCompare(b.name));
+      const rows = (list) => list.map(c => `<div class="deck-row" ${commHoverAttrs(c)}><span class="deck-hover-name" style="font-size:12px;">${c.commander ? '👑 ' : ''}${c.qty}× ${aiEsc(c.name)}</span><span class="mono" style="font-size:10.5px; color:var(--text-dim);">${commEur(c.priceEur * c.qty)}</span></div>`).join('');
+      document.getElementById('commDeckModalTitle').textContent = d.name;
+      document.getElementById('commDeckModalSub').textContent = `by @${d.username} · ${d.format || ''} · ${d.card_count} cards · ${commEur(d.price_eur)}`;
+      document.getElementById('commDeckModalBody').innerHTML = `
+        ${d.description ? `<div style="font-size:12px; color:var(--text-muted);">${aiEsc(d.description)}</div>` : ''}
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="${liked ? 'btn-neon' : 'btn-secondary'}" data-comm-like="${d.id}">♥ ${d.likes_count}</button>
+          <button type="button" class="btn-neon" data-comm-copy="${d.id}">⧉ Copy to My Decks</button>
+          ${isMe ? '' : `<button type="button" class="btn-secondary" data-comm-msg="${d.user_id}">✉ Message @${aiEsc(d.username)}</button>`}
+        </div>
+        <div style="display:flex; flex-direction:column; gap:6px; max-height:420px; overflow-y:auto;">${rows(sorted)}</div>
+        ${(d.sideboard || []).length ? `<div class="mono" style="font-size:11px; color:var(--text-muted);">SIDEBOARD</div><div style="display:flex; flex-direction:column; gap:6px;">${rows(d.sideboard)}</div>` : ''}`;
+      document.getElementById('communityDeckModal').classList.remove('hidden');
+    }
+
+    // ==================== COMMUNITY: MESSAGES & TRADE PROPOSALS ====================
+    async function fetchMessages() {
+      if (!sb || !currentUser) return;
+      const me = commMe();
+      const { data, error } = await sb.from('community_messages').select('*').or(`from_user.eq.${me},to_user.eq.${me}`).order('created_at', { ascending: true }).limit(600);
+      if (error) { commMessagesError = error.message; } else { commMessagesError = ''; commMessages = data || []; }
+      updateInboxBadge();
+      if (activeTab === 'community' && commPane === 'inbox') renderInbox();
+    }
+
+    function updateInboxBadge() {
+      const n = commMessages.filter(m => m.to_user === commMe() && !m.read_at).length;
+      [['inboxTabBadge', n], ['navInboxBadge', n]].forEach(([id, v]) => { const el = document.getElementById(id); if (!el) return; el.textContent = id === 'navInboxBadge' ? `✉ ${v}` : v; el.classList.toggle('hidden', !v); });
+    }
+
+    function inboxThreads() {
+      const map = new Map();
+      commMessages.forEach(m => {
+        const mine = m.from_user === commMe(); const peer = mine ? m.to_user : m.from_user;
+        if (!map.has(peer)) map.set(peer, { peer, name: mine ? m.to_username : m.from_username, msgs: [], unread: 0 });
+        const t = map.get(peer); t.msgs.push(m); if (!mine && !m.read_at) t.unread++;
+      });
+      return [...map.values()].sort((a, b) => new Date(b.msgs[b.msgs.length - 1].created_at) - new Date(a.msgs[a.msgs.length - 1].created_at));
+    }
+
+    function tradeBubbleHTML(m) {
+      const t = m.trade || {}; const mine = m.from_user === commMe();
+      const iGive = (mine ? t.give : t.get) || []; const iGet = (mine ? t.get : t.give) || [];
+      const sum = (a) => a.reduce((s, c) => s + Number(c.priceEur || 0) * Number(c.qty || 1), 0);
+      const side = (arr, color, label) => `<div style="flex:1; min-width:140px;"><div class="mono" style="font-size:10px; color:${color}; text-transform:uppercase;">${label} · ${commEur(sum(arr))}</div>${arr.map(c => `<div style="font-size:11.5px;" ${commHoverAttrs(c)} class="deck-hover-name">${c.qty}× ${aiEsc(c.name)}</div>`).join('') || '<div style="font-size:11px; color:var(--text-dim);">—</div>'}</div>`;
+      const stColor = { sent: '#facc15', accepted: 'var(--emerald)', declined: 'var(--danger)', cancelled: 'var(--text-dim)' }[m.status];
+      let actions = '';
+      if (m.status === 'sent') actions = mine
+        ? `<button type="button" class="btn-secondary" style="padding:4px 10px; font-size:11px;" data-trade-act="cancelled" data-msg-id="${m.id}">Cancel proposal</button>`
+        : `<button type="button" class="btn-neon" style="padding:4px 10px; font-size:11px;" data-trade-act="accepted" data-msg-id="${m.id}">✓ Accept</button><button type="button" class="btn-secondary" style="padding:4px 10px; font-size:11px;" data-trade-act="declined" data-msg-id="${m.id}">✕ Decline</button>`;
+      return `<div class="mono" style="font-size:11px; font-weight:800; color:#fb923c;">⇄ TRADE PROPOSAL <span style="color:${stColor};">· ${m.status.toUpperCase()}</span></div>
+        <div style="display:flex; gap:12px; flex-wrap:wrap; margin-top:6px;">${side(iGive, '#fb923c', 'You give')}${side(iGet, 'var(--neon)', 'You get')}</div>
+        ${m.body ? `<div style="margin-top:6px; font-size:12px;">${aiEsc(m.body)}</div>` : ''}
+        ${actions ? `<div style="display:flex; gap:6px; margin-top:8px;">${actions}</div>` : ''}
+        ${m.status === 'accepted' ? '<div style="font-size:10.5px; color:var(--text-dim); margin-top:6px;">Agreed! Arrange the swap with each other, then update your collections.</div>' : ''}`;
+    }
+
+    function renderInbox() {
+      const body = document.getElementById('inboxBody'); if (!body) return;
+      const composer = document.getElementById('inboxComposer'); const back = document.getElementById('inboxBackBtn');
+      if (commMessagesError) { body.innerHTML = `<div style="font-size:12px; color:var(--danger);">${commSetupHint(commMessagesError)}</div>`; composer.classList.add('hidden'); back.classList.add('hidden'); return; }
+      if (!inboxPeer) {
+        composer.classList.add('hidden'); back.classList.add('hidden');
+        const th = inboxThreads();
+        body.innerHTML = th.length ? th.map(t => { const last = t.msgs[t.msgs.length - 1]; return `<div class="deck-row" style="cursor:pointer; padding:10px;" data-inbox-open="${t.peer}"><span style="min-width:0;"><strong style="font-size:13px;">@${aiEsc(t.name)}</strong><div style="font-size:11px; color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${last.kind === 'trade' ? '⇄ Trade proposal' : aiEsc(last.body)}</div></span>${t.unread ? `<span class="nav-badge-drop">${t.unread}</span>` : ''}</div>`; }).join('')
+          : `<div style="text-align:center; padding:34px 14px; font-size:12px; color:var(--text-dim); background:var(--bg-input); border:1px dashed var(--border); border-radius:12px;">No conversations yet. Open a player in the Trade Hub and press ✉ Message or ⇄ Propose Trade.</div>`;
+        return;
+      }
+      composer.classList.remove('hidden'); back.classList.remove('hidden');
+      const t = inboxThreads().find(x => x.peer === inboxPeer);
+      document.getElementById('inboxTitle').textContent = `@${inboxPeerName || t?.name || 'player'}`;
+      body.innerHTML = `<div style="display:flex; flex-direction:column; gap:8px; max-height:420px; overflow-y:auto;" id="inboxThread">` +
+        ((t?.msgs || []).map(m => `<div class="msg-b ${m.from_user === commMe() ? 'me' : ''}">${m.kind === 'trade' ? tradeBubbleHTML(m) : aiEsc(m.body).replace(/\n/g, '<br>')}<div class="mono" style="font-size:9.5px; color:var(--text-dim); margin-top:4px;">${new Date(m.created_at).toLocaleString()}</div></div>`).join('') || '<div style="font-size:12px; color:var(--text-dim);">Say hi 👋</div>') + '</div>';
+      const el = document.getElementById('inboxThread'); el.scrollTop = el.scrollHeight;
+      const unread = (t?.msgs || []).filter(m => m.to_user === commMe() && !m.read_at);
+      if (unread.length) {
+        const now = new Date().toISOString(); unread.forEach(m => { m.read_at = now; }); updateInboxBadge();
+        sb.from('community_messages').update({ read_at: now }).in('id', unread.map(m => m.id)).then(() => {});
+      }
+    }
+
+    function openInboxWith(userId) {
+      const p = communityProfiles.find(x => x.user_id === userId); const th = inboxThreads().find(x => x.peer === userId);
+      inboxPeer = userId; inboxPeerName = p?.username || th?.name || '';
+      closeModal('communityProfileModal'); closeModal('communityDeckModal');
+      if (activeTab !== 'community') switchTab('community');
+      setCommPane('inbox');
+    }
+
+    async function sendCommMessage(toUser, toName, kind, body, trade) {
+      if (commNeedCloud()) return false;
+      const row = { from_user: commMe(), from_username: extractDisplayUsername(currentUser), to_user: toUser, to_username: toName || 'player', kind, body, trade: trade || null };
+      const { data, error } = await sb.from('community_messages').insert(row).select().single();
+      if (error) { alert('Could not send: ' + error.message + '\n\nRun community_decks_and_messages.sql in Supabase first.'); return false; }
+      commMessages.push(data); updateInboxBadge(); if (commPane === 'inbox') renderInbox();
+      return true;
+    }
+
+    function openTradeModal(userId) {
+      const peer = communityProfiles.find(p => p.user_id === userId);
+      if (!peer) { alert("That player hasn't published a profile yet."); return; }
+      tradeDraft = { userId, username: peer.username, mine: buildMyCommunityPayload().trade_cards || [], theirs: peer.trade_cards || [] };
+      document.getElementById('tradeModalTitle').textContent = `⇄ Propose Trade with @${peer.username}`;
+      const row = (c, side, i) => `<label class="deck-row" style="gap:8px;" ${commHoverAttrs(c)}><span style="display:flex; gap:8px; align-items:center; min-width:0;"><input type="checkbox" data-trade-pick="${side}:${i}" /><span class="deck-hover-name" style="font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${aiEsc(c.name)} <span class="mono" style="color:var(--text-dim);">${aiEsc(c.setCode || '')}</span></span></span><span style="display:flex; gap:6px; align-items:center;"><span class="mono" style="font-size:10px;">${commEur(c.priceEur)}</span><input type="number" min="1" max="${c.qty || 1}" value="1" class="input-dark" style="width:50px; padding:2px 4px;" data-trade-qty="${side}:${i}" /></span></label>`;
+      document.getElementById('tradeGiveList').innerHTML = tradeDraft.mine.map((c, i) => row(c, 'give', i)).join('') || '<div style="font-size:11px; color:var(--text-dim);">You have no cards marked "For Trade". Mark some in your collection first.</div>';
+      document.getElementById('tradeGetList').innerHTML = tradeDraft.theirs.map((c, i) => row(c, 'get', i)).join('') || '<div style="font-size:11px; color:var(--text-dim);">This player has no cards listed for trade.</div>';
+      document.getElementById('tradeNote').value = '';
+      recalcTrade();
+      document.getElementById('tradeProposalModal').classList.remove('hidden');
+    }
+
+    function collectTradeSide(side) {
+      const list = side === 'give' ? tradeDraft.mine : tradeDraft.theirs; const out = [];
+      document.querySelectorAll(`[data-trade-pick^="${side}:"]`).forEach(cb => {
+        if (!cb.checked) return;
+        const i = Number(cb.dataset.tradePick.split(':')[1]); const c = list[i];
+        const q = Math.min(Math.max(1, parseInt(document.querySelector(`[data-trade-qty="${side}:${i}"]`).value, 10) || 1), c.qty || 1);
+        out.push({ name: c.name, setCode: c.setCode || '', number: c.number || '', finish: c.finish || 'Non-Foil', qty: q, priceEur: Number(c.priceEur || 0), image: (c.image && !String(c.image).startsWith('data:')) ? c.image : '' });
+      });
+      return out;
+    }
+    function recalcTrade() {
+      if (!tradeDraft) return;
+      const sum = (a) => a.reduce((s, c) => s + c.priceEur * c.qty, 0);
+      const g = sum(collectTradeSide('give')), r = sum(collectTradeSide('get'));
+      document.getElementById('tradeGiveTotal').textContent = commEur(g); document.getElementById('tradeGetTotal').textContent = commEur(r);
+      const diff = r - g; const el = document.getElementById('tradeDiff');
+      el.textContent = (g || r) ? (Math.abs(diff) < 0.5 ? '⚖ Balanced' : diff > 0 ? `You receive ${commEur(diff)} more` : `You give ${commEur(-diff)} more`) : '';
+    }
+
+    async function submitTradeProposal() {
+      if (!tradeDraft) return;
+      const give = collectTradeSide('give'), get = collectTradeSide('get'); const note = document.getElementById('tradeNote').value.trim();
+      if (!give.length && !get.length) { alert('Pick at least one card to give or receive.'); return; }
+      const btn = document.getElementById('tradeSendBtn'); btn.disabled = true;
+      const sum = (a) => a.reduce((s, c) => s + c.priceEur * c.qty, 0);
+      const ok = await sendCommMessage(tradeDraft.userId, tradeDraft.username, 'trade', note, { give, get, give_total: sum(give), get_total: sum(get) });
+      btn.disabled = false;
+      if (ok) { closeModal('tradeProposalModal'); inboxPeer = tradeDraft.userId; inboxPeerName = tradeDraft.username; setCommPane('inbox'); }
     }
 
 
@@ -8296,6 +8650,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
     });
 
     document.getElementById('openNewDeckBtn').addEventListener('click', () => {
+      window._aiAfterCreate = false;
       document.getElementById('newDeckGame').value = 'mtg';
       document.getElementById('newDeckName').value = '';
       document.getElementById('newDeckModal').classList.remove('hidden');
@@ -8318,6 +8673,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
       saveState();
       closeModal('newDeckModal');
       deckLibraryBrowseMode = 'my';
+      if (window._aiAfterCreate) { deckAddSource = 'ai'; window._aiAfterCreate = false; }
       openDeckEditor(newDeck.id);
     });
 
@@ -8370,6 +8726,15 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
     });
 
     // ---- wiring ----
+    document.getElementById('openAiBuilderBtn').addEventListener('click', () => {
+      document.getElementById('openNewDeckBtn').click();
+      window._aiAfterCreate = true;
+    });
+    document.getElementById('openAiChatBtn').addEventListener('click', () => {
+      deckAddSource = 'ai'; renderDeckView();
+      document.getElementById('deckAiBotPanel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (!aiConfigured()) openAiSettings();
+    });
     document.getElementById('openImportDeckBtn').addEventListener('click', () => {
       ['importDeckUrl', 'importDeckText', 'importDeckName'].forEach(id => { document.getElementById(id).value = ''; });
       document.getElementById('importDeckStatus').classList.add('hidden');
@@ -8412,6 +8777,42 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
       const ap = e.target.closest('[data-ai-apply]');
       if (ap) aiApplyActions(Number(ap.dataset.aiApply));
     });
+
+    // ---- wiring ----
+    document.querySelectorAll('[data-comm-tab]').forEach(b => b.addEventListener('click', () => { if (b.dataset.commTab === 'inbox') inboxPeer = null; setCommPane(b.dataset.commTab); }));
+    document.getElementById('commDeckSearch').addEventListener('input', renderCommunityDecks);
+    document.getElementById('commDeckSort').addEventListener('change', renderCommunityDecks);
+    document.getElementById('inboxBackBtn').addEventListener('click', () => { inboxPeer = null; document.getElementById('inboxTitle').textContent = 'Inbox'; renderInbox(); });
+    document.getElementById('inboxSendBtn').addEventListener('click', async () => {
+      const inp = document.getElementById('inboxInput'); const txt = inp.value.trim(); if (!txt || !inboxPeer) return;
+      if (await sendCommMessage(inboxPeer, inboxPeerName, 'message', txt, null)) inp.value = '';
+    });
+    document.getElementById('inboxInput').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); document.getElementById('inboxSendBtn').click(); } });
+    document.getElementById('inboxTradeBtn').addEventListener('click', () => { if (inboxPeer) openTradeModal(inboxPeer); });
+    document.getElementById('tradeSendBtn').addEventListener('click', submitTradeProposal);
+    document.getElementById('tradeProposalModal').addEventListener('input', recalcTrade);
+    document.getElementById('shareDeckBtn').addEventListener('click', () => publishCommunityDeck(activeDeckId));
+
+    document.addEventListener('click', async (e) => {
+      const t = e.target;
+      let el;
+      if ((el = t.closest('[data-comm-like]'))) { e.stopPropagation(); toggleDeckLike(el.dataset.commLike); return; }
+      if ((el = t.closest('[data-comm-copy]'))) { e.stopPropagation(); copyCommunityDeck(el.dataset.commCopy); return; }
+      if ((el = t.closest('[data-comm-publish]'))) { publishCommunityDeck(el.dataset.commPublish); return; }
+      if ((el = t.closest('[data-comm-unpublish]'))) { unpublishCommunityDeck(el.dataset.commUnpublish); return; }
+      if ((el = t.closest('[data-comm-view]'))) { openCommunityDeckModal(el.dataset.commView); return; }
+      if ((el = t.closest('[data-comm-msg]'))) { openInboxWith(el.dataset.commMsg); return; }
+      if ((el = t.closest('[data-comm-trade]'))) { closeModal('communityProfileModal'); openTradeModal(el.dataset.commTrade); return; }
+      if ((el = t.closest('[data-inbox-open]'))) { inboxPeer = el.dataset.inboxOpen; inboxPeerName = inboxThreads().find(x => x.peer === inboxPeer)?.name || ''; renderInbox(); return; }
+      if ((el = t.closest('[data-trade-act]'))) {
+        const m = commMessages.find(x => x.id === el.dataset.msgId); if (!m) return;
+        const status = el.dataset.tradeAct;
+        const { error } = await sb.from('community_messages').update({ status }).eq('id', m.id);
+        if (error) { alert(error.message); return; }
+        m.status = status; renderInbox();
+      }
+    });
+    setInterval(() => { if (sb && currentUser) fetchMessages(); }, 60000);
 
     document.getElementById('addMissingToWishBtn').addEventListener('click', () => {
       const d = decks.find(x => x.id === activeDeckId);
