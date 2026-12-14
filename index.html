@@ -1368,6 +1368,7 @@
             <button type="button" class="game-switch-btn active-mtg" id="switchMtgBtn">Magic</button>
             <button type="button" class="game-switch-btn" id="switchPkmnBtn">Pokémon</button>
           </div>
+          <button class="btn-secondary" id="accountBtn" title="Change username or password">⚙ Account</button>
           <button class="btn-secondary" id="logoutBtn" title="Sign Out">Sign Out</button>
         </div>
       </div>
@@ -2758,6 +2759,38 @@
           <button type="button" class="btn-secondary" data-close="tradeProposalModal">Cancel</button>
           <button type="button" class="btn-neon" id="tradeSendBtn">Send Proposal</button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="accountModal" class="modal-backdrop hidden">
+    <div class="modal-box sm">
+      <div class="modal-head">
+        <div>
+          <h3 style="font-size:16px; font-weight:800;">⚙ My Account</h3>
+          <p style="font-size:11.5px; color:var(--text-muted);" id="accountCurrentName">@user</p>
+        </div>
+        <button type="button" class="btn-secondary" data-close="accountModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>Current password (required for any change)</label>
+          <input type="password" id="accCurrentPw" class="input-dark" autocomplete="current-password" />
+        </div>
+        <div class="form-group">
+          <label>New username</label>
+          <div style="display:flex; gap:8px;">
+            <input type="text" id="accNewUsername" class="input-dark" autocomplete="off" placeholder="letters, numbers . _ -" />
+            <button type="button" class="btn-neon" id="accSaveUsernameBtn">Save</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>New password</label>
+          <input type="password" id="accNewPw" class="input-dark" autocomplete="new-password" placeholder="At least 6 characters" />
+          <input type="password" id="accNewPw2" class="input-dark" autocomplete="new-password" placeholder="Repeat new password" style="margin-top:6px;" />
+          <button type="button" class="btn-neon" id="accSavePwBtn" style="margin-top:6px; align-self:flex-start;">Update password</button>
+        </div>
+        <div id="accountStatus" class="ai-bot-reply hidden"></div>
       </div>
     </div>
   </div>
@@ -8813,6 +8846,69 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
       }
     });
     setInterval(() => { if (sb && currentUser) fetchMessages(); }, 60000);
+
+    // ==================== ACCOUNT: CHANGE USERNAME / PASSWORD ====================
+    function accSay(msg, ok) {
+      const el = document.getElementById('accountStatus');
+      el.classList.remove('hidden'); el.style.color = ok ? 'var(--emerald)' : 'var(--danger)'; el.textContent = msg;
+    }
+    async function accVerifyPassword() {
+      const pw = document.getElementById('accCurrentPw').value;
+      if (!pw) { accSay('Enter your current password first.'); return false; }
+      const { error } = await sb.auth.signInWithPassword({ email: currentUser.email, password: pw });
+      if (error) { accSay('Current password is incorrect.'); return false; }
+      return true;
+    }
+    document.getElementById('accountBtn').addEventListener('click', () => {
+      if (!sb || !currentUser) { alert('Sign in with your Cloud account to manage it.'); return; }
+      document.getElementById('accountCurrentName').textContent = `Signed in as @${extractDisplayUsername(currentUser)}`;
+      ['accCurrentPw', 'accNewUsername', 'accNewPw', 'accNewPw2'].forEach(id => { document.getElementById(id).value = ''; });
+      document.getElementById('accountStatus').classList.add('hidden');
+      document.getElementById('accountModal').classList.remove('hidden');
+    });
+    document.getElementById('accSaveUsernameBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('accSaveUsernameBtn'); const old = extractDisplayUsername(currentUser);
+      const nu = normalizeUsername(document.getElementById('accNewUsername').value);
+      if (nu.length < 3) { accSay('Username must have at least 3 characters (letters, numbers, . _ -).'); return; }
+      if (nu === normalizeUsername(old)) { accSay('That is already your username.'); return; }
+      btn.disabled = true;
+      try {
+        if (!(await accVerifyPassword())) return;
+        const { data, error } = await sb.auth.updateUser({ email: usernameToInternalEmail(nu), data: { username: nu } });
+        if (error) { accSay(/already|registered|exists/i.test(error.message) ? 'This username is already taken.' : error.message); return; }
+        if (data.user?.new_email) {
+          await sb.auth.updateUser({ data: { username: old } });
+          accSay('Supabase is asking for email confirmation. Turn off "Confirm email" in Authentication → Providers → Email, then try again.'); return;
+        }
+        currentUser = data.user; window.currentUser = data.user;
+        document.getElementById('loggedUserLabel').textContent = `Vault: @${extractDisplayUsername(data.user)}`;
+        document.getElementById('accountCurrentName').textContent = `Signed in as @${nu}`;
+        const me = data.user.id;
+        try {
+          await pushCommunityProfileToSupabase(false);
+          await sb.from('community_decks').update({ username: nu }).eq('user_id', me);
+          await sb.from('community_messages').update({ from_username: nu }).eq('from_user', me);
+          await sb.from('community_messages').update({ to_username: nu }).eq('to_user', me);
+          fetchCommunityProfiles(); fetchCommunityDecks(); fetchMessages();
+        } catch (e) { console.warn('Username propagation warning', e); }
+        document.getElementById('accNewUsername').value = '';
+        accSay(`Username changed to @${nu}. Use it the next time you log in.`, true);
+      } finally { btn.disabled = false; }
+    });
+    document.getElementById('accSavePwBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('accSavePwBtn');
+      const p1 = document.getElementById('accNewPw').value, p2 = document.getElementById('accNewPw2').value;
+      if (p1.length < 6) { accSay('New password must have at least 6 characters.'); return; }
+      if (p1 !== p2) { accSay('The two new passwords do not match.'); return; }
+      btn.disabled = true;
+      try {
+        if (!(await accVerifyPassword())) return;
+        const { error } = await sb.auth.updateUser({ password: p1 });
+        if (error) { accSay(error.message); return; }
+        ['accCurrentPw', 'accNewPw', 'accNewPw2'].forEach(id => { document.getElementById(id).value = ''; });
+        accSay('Password updated.', true);
+      } finally { btn.disabled = false; }
+    });
 
     document.getElementById('addMissingToWishBtn').addEventListener('click', () => {
       const d = decks.find(x => x.id === activeDeckId);
