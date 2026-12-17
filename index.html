@@ -2017,6 +2017,7 @@
               </div>
               <div class="ws-actions">
                 <button type="button" class="btn-neon" id="checkCollectionPricesBtn">↻ Check Collection Prices</button>
+                <button type="button" class="btn-neon" id="resetCollectionPricesBtn">⟲ Reset</button>
               </div>
             </div>
 
@@ -3591,12 +3592,10 @@
     let marketFeedLoading = false;
     let suggestedShuffleSeed = 0;
 
-    const DEFAULT_CARDS = [
-      { id: 'c-2', game: 'mtg', apiSource: 'scryfall', apiId: 'ltr-246', name: 'The One Ring', setName: 'The Lord of the Rings: Tales of Middle-earth', setCode: 'LTR', number: '246', rarity: 'Mythic Rare', finish: 'Traditional Foil', language: 'EN', condition: 'NM', qty: 1, priceEur: 74.90, typeLine: 'Legendary Artifact • {4}', cmc: 4, artist: 'Veko', notes: '', binderId: 'binder-mtg', forTrade: false, featuredShowcase: true, image: 'https://cards.scryfall.io/normal/front/d/5/d5806e68-1054-458e-866d-1f2470f682b2.jpg' },
-    ];
+    const DEFAULT_CARDS = [];
 
     const DEFAULT_BINDERS = [
-      { id: 'binder-mtg', game: 'mtg', name: 'MTG Commander & Mythics', subtitle: 'EDH Staples & Reserve', color: '#c084fc', coverImage: '', gridSize: 3, totalPages: 4, slots: { 0: 'c-2' } },
+      { id: 'binder-mtg', game: 'mtg', name: 'MTG Commander & Mythics', subtitle: 'EDH Staples & Reserve', color: '#c084fc', coverImage: '', gridSize: 3, totalPages: 4, slots: {} },
     ];
 
     const DEFAULT_WISHLISTS = [
@@ -4019,13 +4018,24 @@
           updateCloudBadge('☁ Cloud Synced');
           await pushCommunityProfileToSupabase(false);
         } else {
-          await pushVaultToSupabase();
+          resetVaultToEmpty();
+          saveState();
         }
       } catch (e) {
         console.error('Vault sync exception:', e);
         updateCloudBadge('⚠ Sync Retry', false);
       }
       renderAll();
+    }
+
+    // Conta nova: começa vazia, sem herdar dados guardados neste browser
+    function resetVaultToEmpty() {
+      const copy = (v) => JSON.parse(JSON.stringify(v));
+      cards = []; wishlist = []; decks = []; marketListings = []; soldCards = [];
+      binders = copy(DEFAULT_BINDERS);
+      wishlists = copy(DEFAULT_WISHLISTS);
+      communitySettings = copy(DEFAULT_COMMUNITY_SETTINGS);
+      activeWishListId = 'wl-default';
     }
 
     async function pushVaultToSupabase() {
@@ -4308,6 +4318,7 @@
         const cond = document.getElementById('quickAddCond').value || 'NM';
         lastQuickCondition = cond;
         addCardToCollection({ ...card, condition: cond });
+        refreshPageSearchOwnedBadges();
       } else {
         const listId = document.getElementById('quickAddWishList').value;
         lastQuickWishListId = listId;
@@ -5283,7 +5294,7 @@
         const langObj = getLanguageFlagObj(item.language || 'EN');
         const fallbackImg = makeFallbackCardArt('mtg', item.name, item.setCode, item.number, item.rarity);
         const fx = getCardVisualFinishFX(item.finish, Boolean(item.isFoilVersion));
-        const ownedQty = getOwnedQtyForCardName('mtg', item.name);
+        const ownedQty = getOwnedQtyForPrinting(item);
         return `
           <div class="api-item" style="${item.isFoilVersion ? 'border-color:rgba(153,255,204,0.3);' : ''}">
             <div class="api-item-art-wrap ${fx.foilClass}">
@@ -5636,6 +5647,16 @@
       document.getElementById('collectionMoversDown').innerHTML = downs.length ? downs.map(r => rowHtml(r, 'down')).join('') : emptyHtml('No cards going down yet.');
     }
 
+    function clearPriceMovements() {
+      cards.forEach(c => { delete c.prevPriceEur; delete c.priceCheckedAt; });
+    }
+
+    function resetCollectionPrices() {
+      clearPriceMovements();
+      saveState();
+      renderMarketView();
+    }
+
     async function checkCollectionPrices() {
       const mtgCards = cards.filter(c => c.game === 'mtg');
       if (!mtgCards.length) {
@@ -5673,6 +5694,9 @@
         } catch (e) {}
         await new Promise(r => setTimeout(r, 120));
       }
+
+      // Reset antes de aplicar os novos preços (só se o Scryfall respondeu)
+      if (byId.size) clearPriceMovements();
 
       let updated = 0;
       mtgCards.forEach(c => {
@@ -6412,6 +6436,36 @@
     }
 
     // ==================== DECK BUILDER, SUGGESTED DECKS & AI DECK BOT ====================
+    // Conta só a versão exata: edição, número, acabamento e idioma
+    function getOwnedQtyForPrinting(item) {
+      const norm = (v) => String(v || '').toLowerCase().trim();
+      return cards
+        .filter(c => c.game === item.game
+          && norm(c.setCode) === norm(item.setCode)
+          && norm(c.number) === norm(item.number)
+          && norm(c.finish || 'Non-Foil') === norm(item.finish || 'Non-Foil')
+          && norm(c.language || 'EN') === norm(item.language || 'EN'))
+        .reduce((sum, c) => sum + Number(c.qty || 1), 0);
+    }
+
+    function refreshPageSearchOwnedBadges() {
+      document.querySelectorAll('[data-page-pick-col]').forEach(btn => {
+        const item = (window._pageSearchResults || [])[Number(btn.dataset.pagePickCol)];
+        const wrap = btn.closest('.api-item-art-wrap');
+        if (!item || !wrap) return;
+        const qty = getOwnedQtyForPrinting(item);
+        let badge = wrap.querySelector('.qty-badge');
+        if (!qty) { if (badge) badge.remove(); return; }
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'qty-badge';
+          badge.style.cssText = 'color:var(--emerald); border-color:rgba(52,211,153,0.45);';
+          wrap.appendChild(badge);
+        }
+        badge.textContent = `Owned ×${qty}`;
+      });
+    }
+
     function getOwnedQtyForCardName(game, cardName) {
       if (isUnlimitedBasicResource(game, cardName)) return 999;
       const clean = (cardName || '').toLowerCase().trim();
@@ -8543,6 +8597,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
 
     document.getElementById('checkWishDropsBtn').addEventListener('click', checkWishListPriceDrops);
     document.getElementById('checkCollectionPricesBtn').addEventListener('click', checkCollectionPrices);
+    document.getElementById('resetCollectionPricesBtn').addEventListener('click', resetCollectionPrices);
     document.getElementById('quickAddConfirmBtn').addEventListener('click', confirmQuickAdd);
     document.addEventListener('change', (e) => {
       const mv = e.target.closest ? e.target.closest('[data-move-wish]') : null;
