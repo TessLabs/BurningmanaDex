@@ -6288,6 +6288,7 @@
             <select id="sbRarity"><option value="all">All rarities</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Mythic</option></select>
             <select id="sbSize"><option value="9">3×3</option><option value="16">4×4</option></select>
             <input id="sbSearch" placeholder="Name or number..." />
+            <button type="button" class="ai-preset-chip" id="sbFill">⚡ Auto-Fill from Vault</button>
             <button type="button" class="ai-preset-chip" id="sbCopy">📋 Copy missing list</button>
           </div>
           <div class="sb-bar" style="margin:10px 0;"><button type="button" class="ai-preset-chip" id="sbPrev">‹ Prev</button><span id="sbPage"></span><button type="button" class="ai-preset-chip" id="sbNext">Next ›</button></div>
@@ -6319,6 +6320,17 @@
         const add = e.target.closest('[data-sb-add]'), wish = e.target.closest('[data-sb-wish]');
         if (add) openQuickAdd('collection', sbOpen.list[add.dataset.sbAdd], null);
         if (wish) openQuickAdd('wishlist', sbOpen.list[wish.dataset.sbWish], null);
+      });
+      on('sbFill', 'click', () => {
+        if (!sbOpen?.list) return;
+        const b = setBinders.find(x => x.id === sbOpen.id);
+        const filled = sbPockets(b, sbOpen.list).length - sbMissing(b).length;
+        ['sbFilter', 'sbRarity'].forEach(id => { document.getElementById(id).value = 'all'; });
+        document.getElementById('sbSearch').value = '';
+        Object.assign(sbOpen, { filter: filled ? 'owned' : 'all', rarity: 'all', q: '', page: 0 });
+        document.getElementById('sbFilter').value = sbOpen.filter;
+        renderSetBinder();
+        alert(filled ? `${filled} pocket(s) filled from your Vault.` : 'No cards from this set in your Vault yet.');
       });
       on('sbCopy', 'click', async () => {
         if (!sbOpen?.list) return;
