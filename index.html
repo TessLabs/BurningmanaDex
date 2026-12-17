@@ -6247,11 +6247,19 @@
       grid.innerHTML = shown.slice(sbOpen.page * size, (sbOpen.page + 1) * size).map(([k, c]) => {
         const qty = own.get(k) || 0;
         const i = sbOpen.list.indexOf(c);
+        // Efeito foil conforme a(s) cópia(s) que tens no Vault (só em cartas adquiridas)
+        const mine = qty ? cards.filter(x => String(x.setCode || '').toUpperCase() === b.code && sbKeyOf(x, b.master) === k) : [];
+        const best = mine.find(x => isFoilFinish(x.finish)) || mine[0];
+        const fx = getCardVisualFinishFX(best?.finish);
         return `<div class="sb-card ${qty ? '' : 'missing'}">
-          <img src="${c.image}" alt="${aiEsc(c.name)}" loading="lazy" />
+          <div class="api-item-art-wrap ${fx.foilClass}">
+            <img src="${c.image}" alt="${aiEsc(c.name)}" loading="lazy" />
+            ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''}
+          </div>
           <div class="sb-meta">#${c.number}${b.master ? ' ' + sbType(c.finish) : ''} • ${formatMoney(c.priceEur)}${qty ? ` • ×${qty}` : ''}</div>
           <div class="sb-actions">
             <button type="button" class="ai-preset-chip" data-sb-add="${i}">+ Own</button>
+            ${!b.master && !c.isFoilVersion && sbOpen.list.some(x => x.number === c.number && x.isFoilVersion) ? `<button type="button" class="ai-preset-chip" data-sb-add="${sbOpen.list.findIndex(x => x.number === c.number && x.isFoilVersion)}">+ Foil</button>` : ''}
             ${qty ? '' : `<button type="button" class="ai-preset-chip" data-sb-wish="${i}">★</button>`}
           </div>
         </div>`;
@@ -6263,6 +6271,7 @@
         #sbGrid{display:grid;gap:8px;max-width:900px;width:100%;margin:0 auto}
         .sb-card img{width:100%;border-radius:6px;display:block}
         .sb-card.missing img{filter:grayscale(1) brightness(.3)}
+        .sb-card{min-width:0}
         .sb-meta{font-size:10px;text-align:center;color:var(--text-muted);margin:3px 0}
         .sb-actions,.sb-bar{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center}
         #sbShelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
