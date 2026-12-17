@@ -4013,6 +4013,8 @@
           localStorage.setItem('bm_dex_pc_wishlist_v1', JSON.stringify(wishlist));
           localStorage.setItem('bm_dex_pc_decks_v1', JSON.stringify(decks));
           localStorage.setItem('bm_dex_pc_market_v1', JSON.stringify(marketListings));
+          setBinders = data.vault_data.setBinders || []; sbOpen = null;
+          localStorage.setItem(SB_KEY, JSON.stringify(setBinders));
           localStorage.setItem('bm_dex_pc_sold_v1', JSON.stringify(soldCards));
           localStorage.setItem('bm_dex_pc_comm_settings_v1', JSON.stringify(communitySettings));
           updateCloudBadge('☁ Cloud Synced');
@@ -4031,7 +4033,7 @@
     // Conta nova: começa vazia, sem herdar dados guardados neste browser
     function resetVaultToEmpty() {
       const copy = (v) => JSON.parse(JSON.stringify(v));
-      cards = []; wishlist = []; decks = []; marketListings = []; soldCards = [];
+      cards = []; wishlist = []; decks = []; marketListings = []; soldCards = []; setBinders = []; sbOpen = null;
       binders = copy(DEFAULT_BINDERS);
       wishlists = copy(DEFAULT_WISHLISTS);
       communitySettings = copy(DEFAULT_COMMUNITY_SETTINGS);
@@ -4041,7 +4043,7 @@
     async function pushVaultToSupabase() {
       if (!sb || !currentUser) return;
       updateCloudBadge('☁ Saving...');
-      const payload = { cards, binders, wishlists, wishlist, decks, marketListings, soldCards, communitySettings };
+      const payload = { cards, binders, wishlists, wishlist, decks, marketListings, soldCards, communitySettings, setBinders };
       const { error } = await sb
         .from('user_vaults')
         .upsert({
@@ -4060,6 +4062,7 @@
     }
 
     function saveState() {
+      localStorage.setItem(SB_KEY, JSON.stringify(setBinders));
       localStorage.setItem('bm_dex_pc_cards_v2', JSON.stringify(cards));
       localStorage.setItem('bm_dex_pc_binders_v2', JSON.stringify(binders));
       localStorage.setItem('bm_dex_pc_wishlists_meta_v1', JSON.stringify(wishlists));
@@ -4319,6 +4322,7 @@
         lastQuickCondition = cond;
         addCardToCollection({ ...card, condition: cond });
         refreshPageSearchOwnedBadges();
+        if (sbOpen) renderSetBinder();
       } else {
         const listId = document.getElementById('quickAddWishList').value;
         lastQuickWishListId = listId;
@@ -6135,7 +6139,209 @@
       document.getElementById('newBinderModal').classList.remove('hidden');
     }
 
+
+    // ==================== SET BINDERS ====================
+    const SB_KEY = 'bm_dex_pc_set_binders_v1';
+    let setBinders = lsJson(SB_KEY, []);
+    let sbOpen = null; // { id, list, page, filter, q, rarity }
+    const sbCache = {};
+    const sbType = (f) => /etched/i.test(f || '') ? 'etched' : (isFoilFinish(f) ? 'foil' : 'normal');
+    const sbKeyOf = (c, master) => String(c.number).toLowerCase() + (master ? '|' + sbType(c.finish) : '');
+
+    function sbOwned(b) {
+      const map = new Map();
+      cards.filter(c => String(c.setCode || '').toUpperCase() === b.code).forEach(c => {
+        const k = sbKeyOf(c, b.master);
+        map.set(k, (map.get(k) || 0) + Number(c.qty || 1));
+      });
+      return map;
+    }
+
+    async function sbLoad(code) {
+      if (!sbCache[code]) sbCache[code] = (await fetchScryfallPrintings({ query: '', setRaw: `Set (${code})`, selectedLang: 'EN', eraFilter: 'all', apiVarFilter: 'all' }))
+        .sort((a, b) => parseCollectorNumeric(a.number) - parseCollectorNumeric(b.number) || String(a.number).localeCompare(String(b.number)));
+      return sbCache[code];
+    }
+
+    // Normal: uma bolsa por número. Master: uma por número + acabamento.
+    function sbPockets(b, list) {
+      const seen = new Map();
+      list.forEach(c => { const k = sbKeyOf(c, b.master); if (!seen.has(k)) seen.set(k, c); });
+      return [...seen.entries()];
+    }
+
+    async function createSetBinder() {
+      const raw = document.getElementById('sbSetInput').value.trim();
+      const code = (raw.match(/\(([a-z0-9]+)\)\s*$/i)?.[1] || raw).toUpperCase();
+      const master = document.getElementById('sbMaster').checked;
+      if (!code) return;
+      if (setBinders.some(b => b.code === code && b.master === master)) return alert('You already have this set binder.');
+      const btn = document.getElementById('sbCreate');
+      btn.disabled = true; btn.textContent = 'Loading set...';
+      try {
+        const list = await sbLoad(code);
+        if (!list.length) throw new Error('empty');
+        const b = { id: `set-${Date.now()}`, code, name: list[0].setName, master };
+        b.total = sbPockets(b, list).length;
+        setBinders.push(b);
+        document.getElementById('sbSetInput').value = '';
+        saveState();
+        renderSetShelf();
+      } catch (e) {
+        alert('Could not load that set. Pick one from the list.');
+      }
+      btn.disabled = false; btn.textContent = '+ Set Binder';
+    }
+
+    function renderSetShelf() {
+      document.getElementById('sbShelf').innerHTML = setBinders.map(b => {
+        const have = Math.min(sbOwned(b).size, b.total);
+        const pct = b.total ? Math.floor(have / b.total * 100) : 0;
+        return `<div class="market-kpi-card" data-sb-open="${b.id}" style="cursor:pointer;">
+          <span class="market-kpi-label">${b.code} • ${b.master ? 'Master Set' : 'Set'}</span>
+          <strong>${aiEsc(b.name)}</strong>
+          <div class="match-bar-track"><div class="match-bar-fill" style="width:${pct}%; background:var(--neon);"></div></div>
+          <span class="market-kpi-sub">${have} / ${b.total} (${pct}%)${pct === 100 ? ' 🏆 Complete' : ''}</span>
+          <button type="button" class="ai-preset-chip" data-sb-del="${b.id}">🗑 Delete</button>
+        </div>`;
+      }).join('') || '<span class="market-kpi-sub">No set binders yet. Choose a set above.</span>';
+    }
+
+    async function openSetBinder(id) {
+      sbOpen = { id, list: null, page: 0, filter: 'all', q: '', rarity: 'all' };
+      renderBinderView();
+      const b = setBinders.find(x => x.id === id);
+      try {
+        const list = await sbLoad(b.code);
+        if (sbOpen?.id === id) { sbOpen.list = list; renderSetBinder(); }
+      } catch (e) {
+        document.getElementById('sbGrid').textContent = 'Could not load the set. Check your connection and try again.';
+      }
+    }
+
+    function sbMissing(b) {
+      const own = sbOwned(b);
+      return sbPockets(b, sbOpen.list).filter(([k]) => !own.has(k)).map(([, c]) => c);
+    }
+
+    function renderSetBinder() {
+      const b = setBinders.find(x => x.id === sbOpen?.id);
+      if (!b) { sbOpen = null; return renderBinderView(); }
+      const grid = document.getElementById('sbGrid');
+      document.getElementById('sbTitle').textContent = `${b.name} (${b.code})${b.master ? ' • Master Set' : ''}`;
+      if (!sbOpen.list) { grid.textContent = 'Loading set...'; return; }
+      const own = sbOwned(b);
+      const all = sbPockets(b, sbOpen.list);
+      const missing = sbMissing(b);
+      const cost = missing.reduce((s, c) => s + Number(c.priceEur || 0), 0);
+      document.getElementById('sbStats').textContent = `${all.length - missing.length} / ${all.length} owned • ${missing.length} missing • ~${formatMoney(cost)} to complete`;
+      const shown = all.filter(([k, c]) =>
+        (sbOpen.filter === 'all' || (sbOpen.filter === 'owned') === own.has(k)) &&
+        (sbOpen.rarity === 'all' || c.rarity === sbOpen.rarity) &&
+        `${c.name} ${c.number}`.toLowerCase().includes(sbOpen.q));
+      const size = Number(document.getElementById('sbSize').value);
+      const pages = Math.max(1, Math.ceil(shown.length / size));
+      sbOpen.page = Math.max(0, Math.min(sbOpen.page, pages - 1));
+      document.getElementById('sbPage').textContent = `Page ${sbOpen.page + 1} / ${pages}`;
+      grid.style.gridTemplateColumns = `repeat(${Math.sqrt(size)}, minmax(0, 1fr))`;
+      grid.innerHTML = shown.slice(sbOpen.page * size, (sbOpen.page + 1) * size).map(([k, c]) => {
+        const qty = own.get(k) || 0;
+        const i = sbOpen.list.indexOf(c);
+        return `<div class="sb-card ${qty ? '' : 'missing'}">
+          <img src="${c.image}" alt="${aiEsc(c.name)}" loading="lazy" />
+          <div class="sb-meta">#${c.number}${b.master ? ' ' + sbType(c.finish) : ''} • ${formatMoney(c.priceEur)}${qty ? ` • ×${qty}` : ''}</div>
+          <div class="sb-actions">
+            <button type="button" class="ai-preset-chip" data-sb-add="${i}">+ Own</button>
+            ${qty ? '' : `<button type="button" class="ai-preset-chip" data-sb-wish="${i}">★</button>`}
+          </div>
+        </div>`;
+      }).join('') || 'No cards match these filters.';
+    }
+
+    function initSetBinders() {
+      document.head.insertAdjacentHTML('beforeend', `<style>
+        #sbGrid{display:grid;gap:8px;max-width:900px;width:100%;margin:0 auto}
+        .sb-card img{width:100%;border-radius:6px;display:block}
+        .sb-card.missing img{filter:grayscale(1) brightness(.3)}
+        .sb-meta{font-size:10px;text-align:center;color:var(--text-muted);margin:3px 0}
+        .sb-actions,.sb-bar{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center}
+        #sbShelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+      </style>`);
+      const shelf = document.getElementById('binderShelfGrid');
+      shelf.closest('.workspace-box').insertAdjacentHTML('afterend', `
+        <div class="workspace-box" style="margin-top:16px;">
+          <h2 style="font-size:18px; font-weight:800; margin-bottom:10px;">Set Binders</h2>
+          <div class="sb-bar" style="justify-content:flex-start; margin-bottom:12px;">
+            <input id="sbSetInput" list="sbSets" placeholder="Set name or code..." />
+            <datalist id="sbSets"></datalist>
+            <label><input type="checkbox" id="sbMaster" /> Master set (foils too)</label>
+            <button type="button" class="btn-neon" id="sbCreate">+ Set Binder</button>
+          </div>
+          <div id="sbShelf"></div>
+        </div>`);
+      document.getElementById('binderReaderView').insertAdjacentHTML('afterend', `
+        <div id="sbView" class="workspace-box hidden">
+          <div class="sb-bar"><button type="button" class="btn-neon" id="sbBack">← Shelf</button><strong id="sbTitle"></strong></div>
+          <p id="sbStats" class="mono" style="text-align:center; font-size:12px; margin:10px 0;"></p>
+          <div class="sb-bar">
+            <select id="sbFilter"><option value="all">All cards</option><option value="owned">Owned</option><option value="missing">Missing</option></select>
+            <select id="sbRarity"><option value="all">All rarities</option><option>Common</option><option>Uncommon</option><option>Rare</option><option>Mythic</option></select>
+            <select id="sbSize"><option value="9">3×3</option><option value="16">4×4</option></select>
+            <input id="sbSearch" placeholder="Name or number..." />
+            <button type="button" class="ai-preset-chip" id="sbCopy">📋 Copy missing list</button>
+          </div>
+          <div class="sb-bar" style="margin:10px 0;"><button type="button" class="ai-preset-chip" id="sbPrev">‹ Prev</button><span id="sbPage"></span><button type="button" class="ai-preset-chip" id="sbNext">Next ›</button></div>
+          <div id="sbGrid"></div>
+        </div>`);
+      const on = (id, ev, fn) => document.getElementById(id).addEventListener(ev, fn);
+      on('sbCreate', 'click', createSetBinder);
+      on('sbShelf', 'click', (e) => {
+        const del = e.target.closest('[data-sb-del]');
+        if (del) {
+          if (confirm('Delete this set binder? Your cards stay in the Vault.')) {
+            setBinders = setBinders.filter(b => b.id !== del.dataset.sbDel);
+            saveState(); renderSetShelf();
+          }
+          return;
+        }
+        const open = e.target.closest('[data-sb-open]');
+        if (open) openSetBinder(open.dataset.sbOpen);
+      });
+      on('sbBack', 'click', () => { sbOpen = null; renderBinderView(); });
+      const set = (key, val) => { if (!sbOpen) return; sbOpen[key] = val; if (key !== 'page') sbOpen.page = 0; renderSetBinder(); };
+      on('sbFilter', 'change', e => set('filter', e.target.value));
+      on('sbRarity', 'change', e => set('rarity', e.target.value));
+      on('sbSize', 'change', () => set('page', 0));
+      on('sbSearch', 'input', e => set('q', e.target.value.toLowerCase()));
+      on('sbPrev', 'click', () => set('page', sbOpen.page - 1));
+      on('sbNext', 'click', () => set('page', sbOpen.page + 1));
+      on('sbGrid', 'click', (e) => {
+        const add = e.target.closest('[data-sb-add]'), wish = e.target.closest('[data-sb-wish]');
+        if (add) openQuickAdd('collection', sbOpen.list[add.dataset.sbAdd], null);
+        if (wish) openQuickAdd('wishlist', sbOpen.list[wish.dataset.sbWish], null);
+      });
+      on('sbCopy', 'click', async () => {
+        if (!sbOpen?.list) return;
+        const b = setBinders.find(x => x.id === sbOpen.id);
+        const text = sbMissing(b).map(c => `1 ${c.name} (${b.code}) ${c.number}`).join('\n');
+        try { await navigator.clipboard.writeText(text); alert('Missing list copied.'); } catch (e) { prompt('Copy your missing list:', text); }
+      });
+      fetch('https://api.scryfall.com/sets').then(r => r.json()).then(j => {
+        document.getElementById('sbSets').innerHTML = (j.data || []).filter(s => !s.digital && s.card_count)
+          .map(s => `<option value="${aiEsc(s.name)} (${s.code.toUpperCase()})"></option>`).join('');
+      }).catch(() => {});
+    }
+    initSetBinders();
+
     function renderBinderView() {
+      document.getElementById('sbView').classList.toggle('hidden', !sbOpen);
+      if (sbOpen) {
+        document.getElementById('binderLibraryView').classList.add('hidden');
+        document.getElementById('binderReaderView').classList.add('hidden');
+        renderSetBinder();
+        return;
+      }
+      renderSetShelf();
       const libView = document.getElementById('binderLibraryView');
       const readView = document.getElementById('binderReaderView');
 
@@ -8322,6 +8528,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
         decks,
         marketListings,
         soldCards,
+        setBinders,
         communitySettings
       };
       const blob = new Blob([JSON.stringify(backupObj, null, 2)], { type: 'application/json' });
@@ -8355,6 +8562,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
           decks = Array.isArray(parsed.decks) ? parsed.decks : [];
           marketListings = Array.isArray(parsed.marketListings) ? parsed.marketListings : [];
           soldCards = Array.isArray(parsed.soldCards) ? parsed.soldCards : [];
+          setBinders = Array.isArray(parsed.setBinders) ? parsed.setBinders : [];
           if (parsed.communitySettings) {
             communitySettings = { ...DEFAULT_COMMUNITY_SETTINGS, ...parsed.communitySettings };
           }
