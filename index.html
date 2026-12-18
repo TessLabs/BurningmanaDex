@@ -1276,7 +1276,8 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
     }
-  </style>
+  body[data-game="pokemon"] { --neon: #facc15; }
+    </style>
 </head>
 <body>
 
@@ -3080,7 +3081,7 @@
     </div>
   </div>
 
-<script type="module" src="./js/pokemon/pokemonApi.js"></script>
+
   <!-- ==================== POKÉMON ADD CARD MODAL ==================== -->
   <div id="pkmnAddModal" class="modal-backdrop hidden">
     <div class="modal-box md">
@@ -3149,12 +3150,14 @@
     }
 
     const GAMES = {
-      mtg: { id: 'mtg', name: 'Magic: The Gathering', short: 'MTG', cls: 'mtg', badgeCls: 'badge-mtg', color: '#c084fc', subtitle: 'Commander, Staples & Mythics' }
-    };
+      mtg: { id: 'mtg', name: 'Magic: The Gathering', short: 'MTG', cls: 'mtg', badgeCls: 'badge-mtg', color: '#c084fc', subtitle: 'Commander, Staples & Mythics' },
+  pokemon: { id: 'pokemon', name: 'Pokémon TCG', short: 'PKMN', cls: 'pkmn', badgeCls: 'badge-pkmn', color: '#facc15', subtitle: 'Holos, Illustration Rares & Sets' }
+};
 
     const GAME_FINISHES = {
-      mtg: ['Non-Foil', 'Traditional Foil', 'Etched Foil', 'Surge Foil', 'Galaxy / Textured Foil', 'Borderless / Extended', 'Showcase / Retro']
-    };
+      mtg: ['Non-Foil', 'Traditional Foil', 'Etched Foil', 'Surge Foil', 'Galaxy / Textured Foil', 'Borderless / Extended', 'Showcase / Retro'],
+  pokemon: ['Normal', 'Reverse Holo', 'Holo', '1st Edition']
+};
 
     // Strict Foil vs Non-Foil helper
     function isFoilFinish(finishStr) {
@@ -3172,10 +3175,10 @@
         return { isSpecial: false, foilClass: '', badgeClass: '', badgeText: '' };
       }
       if (/etched|1st\s*ed|first\s*ed/i.test(low)) {
-        return { isSpecial: true, foilClass: 'foil-surface foil-etched', badgeClass: 'foil-badge-etched', badgeText: '★ ETCHED' };
-      }
-      if (/surge|reverse/i.test(low)) {
-        return { isSpecial: true, foilClass: 'foil-surface foil-surge', badgeClass: 'foil-badge-surge', badgeText: '⚡ SURGE' };
+        return { isSpecial: true, foilClass: 'foil-surface foil-etched', badgeClass: 'foil-badge-etched', badgeText: /1st/i.test(low) ? '★ 1ST ED' : '★ ETCHED' };
+  }
+  if (/surge|reverse/i.test(low)) {
+        return { isSpecial: true, foilClass: 'foil-surface foil-surge', badgeClass: 'foil-badge-surge', badgeText: /reverse/i.test(low) ? '⚡ REVERSE' : '⚡ SURGE' };
       }
       if (/galaxy|textured|cosmic/i.test(low)) {
         return { isSpecial: true, foilClass: 'foil-surface foil-galaxy', badgeClass: 'foil-badge-galaxy', badgeText: '✦ GALAXY' };
@@ -3451,8 +3454,13 @@
         { value: 'rare', label: 'Rare' },
         { value: 'uncommon_common', label: 'Uncommon / Common' }
       ],
-      all: [
-        { value: 'all', label: 'All Versions' },
+        pokemon: [
+    { value: 'all', label: 'All Pokémon Versions' },
+    { value: 'foil', label: 'Holo / Reverse / 1st Ed.' },
+    { value: 'regular', label: 'Normal' }
+  ],
+  all: [
+    { value: 'all', label: 'All Versions' },
         { value: 'foil', label: 'Foil / Etched Foil' },
         { value: 'regular', label: 'Regular / Non-Foil' }
       ]
@@ -3560,6 +3568,117 @@
 
     let activeTab = 'collection';
     let activeGame = 'mtg';
+
+// ==================== POKÉMON (TCGdex) ====================
+const PK_LANG = { EN: 'en', PT: 'pt', JP: 'ja', ZH: 'zh-tw', KO: 'ko', all: 'en' };
+const _tcg = async (path) => { const r = await fetch('https://api.tcgdex.net/v2/' + path); if (!r.ok) throw new Error('TCGdex ' + r.status); return r.json(); };
+window.PokemonAPI = {
+  searchCards: (q, lang = 'en') => _tcg(`${lang}/cards?name=${encodeURIComponent(q)}`),
+  getCardById: (id, lang = 'en') => _tcg(`${lang}/cards/${encodeURIComponent(id)}`),
+  listSets: (lang = 'en') => _tcg(`${lang}/sets`),
+  getSet: (id, lang = 'en') => _tcg(`${lang}/sets/${encodeURIComponent(id)}`)
+};
+let pkSets = [];
+async function loadPkmnSets() {
+  if (!pkSets.length) { try { pkSets = await PokemonAPI.listSets('en'); } catch (e) { pkSets = []; } }
+  fillPkmnSetDatalist();
+}
+function fillPkmnSetDatalist() {
+  const html = pkSets.map(x => `<option value="${aiEsc(x.name)} (${String(x.id).toUpperCase()})"></option>`).join('');
+  const a = document.getElementById('apiSetDatalist'); if (a) a.innerHTML = html;
+  const b = document.getElementById('sbSets');
+  if (b) { if (window._sbSetsMtg === undefined) window._sbSetsMtg = b.innerHTML; b.innerHTML = html; }
+}
+function restoreMtgSetDatalists() {
+  const b = document.getElementById('sbSets'); if (b && window._sbSetsMtg !== undefined) b.innerHTML = window._sbSetsMtg;
+  if (typeof populateSetDatalistForGame === 'function') populateSetDatalistForGame('mtg');
+}
+const pkSetIdFromRaw = (raw) => {
+  const code = (String(raw || '').match(/\(([^()]+)\)\s*$/)?.[1] || raw || '').trim().toUpperCase();
+  return pkSets.find(x => String(x.id).toUpperCase() === code)?.id || (code ? code.toLowerCase() : '');
+};
+function pkItemFromBrief(c, setId, setName, lang) {
+  const id = c.id || `${setId}-${c.localId}`;
+  const sid = setId || String(id).slice(0, String(id).lastIndexOf('-'));
+  const name = setName || pkSets.find(x => x.id === sid)?.name || sid;
+  const L = Object.keys(PK_LANG).find(k => PK_LANG[k] === lang) || 'EN';
+  return { game: 'pokemon', apiSource: 'tcgdex', apiId: id, pkLang: lang, language: L, name: c.name, setName: name,
+    setCode: String(sid).toUpperCase(), number: String(c.localId ?? ''), rarity: '—', finish: 'Normal', isFoilVersion: false,
+    variantLabel: `[${L}] Normal`, priceEur: 0, releaseDate: '', typeLine: 'Pokémon Card',
+    image: c.image ? `${c.image}/high.webp` : makeFallbackCardArt('pokemon', c.name, String(sid).toUpperCase(), c.localId, 'Rare') };
+}
+async function fetchPokemonPrintings({ query, setRaw, selectedLang }) {
+  const lang = PK_LANG[selectedLang] || 'en';
+  if (!pkSets.length) await loadPkmnSets();
+  const sid = setRaw ? pkSetIdFromRaw(setRaw) : '';
+  if (sid) {
+    const d = await PokemonAPI.getSet(sid, lang);
+    const q = String(query || '').toLowerCase();
+    return (d.cards || []).filter(c => !q || String(c.name).toLowerCase().includes(q)).map(c => pkItemFromBrief(c, d.id, d.name, lang));
+  }
+  if (!query) return [];
+  return (await PokemonAPI.searchCards(query, lang)).map(c => pkItemFromBrief(c, '', '', lang));
+}
+const fetchPrintingsForGame = (o) => activeGame === 'pokemon' ? fetchPokemonPrintings(o) : fetchScryfallPrintings(o);
+function pkPrices(d) {
+  const cm = d.pricing?.cardmarket || {};
+  const base = Number(cm.trend || cm.avg || 0), foil = Number(cm['trend-holo'] || cm['avg-holo'] || base);
+  return { Normal: base || foil, 'Reverse Holo': foil || base, Holo: foil || base, '1st Edition': foil || base };
+}
+async function pkmnEnrich(card) {
+  const d = await PokemonAPI.getCardById(card.apiId, card.pkLang || 'en');
+  const v = d.variants || {};
+  card.pkFinishes = [v.normal && 'Normal', v.reverse && 'Reverse Holo', v.holo && 'Holo', v.firstEdition && '1st Edition'].filter(Boolean);
+  if (!card.pkFinishes.length) card.pkFinishes = ['Normal'];
+  card.pkPrices = pkPrices(d);
+  card.rarity = d.rarity || card.rarity;
+  card.setName = d.set?.name || card.setName;
+  card.finish = card.pkFinishes[0]; card.isFoilVersion = isFoilFinish(card.finish);
+  card.priceEur = card.pkPrices[card.finish] || 0;
+  card._detail = true;
+  return card;
+}
+function setupQuickAddFinish(card) {
+  let g = document.getElementById('quickAddFinishGroup');
+  if (!g) {
+    g = document.createElement('div'); g.id = 'quickAddFinishGroup'; g.className = 'hidden';
+    g.innerHTML = '<label class="mono" style="font-size:10px; color:var(--text-muted);">FINISH</label><select id="quickAddFinish" class="select-dark" style="width:100%;"></select>';
+    document.getElementById('quickAddCondGroup').insertAdjacentElement('beforebegin', g);
+    g.querySelector('select').addEventListener('change', (e) => {
+      if (!quickAddState) return;
+      const c = quickAddState.card; c.finish = e.target.value; c.isFoilVersion = isFoilFinish(c.finish);
+      c.priceEur = c.pkPrices?.[c.finish] || 0; c.variantLabel = `[${c.language}] ${c.finish}`;
+      const line = document.querySelector('#quickAddCardInfo .mono'); if (line) line.textContent = `${c.variantLabel} • ${formatMoney(c.priceEur)}`;
+    });
+  }
+  const pk = card.game === 'pokemon' && card.pkFinishes;
+  g.classList.toggle('hidden', !pk);
+  if (pk) g.querySelector('select').innerHTML = card.pkFinishes.map(f => `<option${f === card.finish ? ' selected' : ''}>${f}</option>`).join('');
+}
+async function checkPokemonPrices() {
+  const pk = cards.filter(c => c.game === 'pokemon');
+  if (!pk.length) return alert('You have no Pokémon cards in your Collection to check yet.');
+  const btn = document.getElementById('checkCollectionPricesBtn'), orig = btn.textContent; btn.disabled = true;
+  const ids = [...new Set(pk.map(c => c.apiId))], got = new Map();
+  for (let i = 0; i < ids.length; i += 6) {
+    btn.textContent = `↻ Scanning ${Math.min(i + 6, ids.length)}/${ids.length}...`;
+    await Promise.all(ids.slice(i, i + 6).map(async id => {
+      try { got.set(id, pkPrices(await PokemonAPI.getCardById(id, pk.find(c => c.apiId === id)?.pkLang || 'en'))); } catch (e) {}
+    }));
+  }
+  if (got.size) pk.forEach(c => { delete c.prevPriceEur; delete c.priceCheckedAt; });
+  let updated = 0;
+  pk.forEach(c => {
+    const pr = got.get(c.apiId); const p = pr && (pr[c.finish] || pr.Normal);
+    if (!(p > 0)) return;
+    const old = Number(c.priceEur || 0);
+    if (old > 0 && Math.abs(p - old) >= 0.005) c.prevPriceEur = old;
+    c.priceEur = p; c.priceCheckedAt = Date.now(); updated++;
+  });
+  saveState(); btn.textContent = orig; btn.disabled = false; renderMarketView();
+  const { ups, downs } = getCollectionMovers();
+  alert(`Checked ${updated} Pokémon card(s): ${ups.length} going up, ${downs.length} going down.`);
+}
     const COLLECTION_PAGE_SIZE = 10;
     let collectionVisibleCount = COLLECTION_PAGE_SIZE;
     let collectionFilterSig = '';
@@ -4286,6 +4405,11 @@
     let lastQuickCondition = 'NM';
 
     function openQuickAdd(mode, card, triggerBtn) {
+      if (card.game === 'pokemon' && !card._detail) {
+        pkmnEnrich(card).catch(() => { card._detail = true; card.pkFinishes = ['Normal']; }).finally(() => openQuickAdd(mode, card, triggerBtn));
+        return;
+      }
+
       ensureWishListsIntegrity();
       quickAddState = { mode, card, triggerBtn };
       const isCol = mode === 'collection';
@@ -4310,6 +4434,7 @@
         const preferred = [lastQuickWishListId, activeWishListId].find(id => id && wishlists.some(wl => wl.id === id));
         sel.value = preferred || wishlists[0].id;
       }
+      setupQuickAddFinish(card);
       document.getElementById('quickAddModal').classList.remove('hidden');
     }
 
@@ -4351,11 +4476,11 @@
       });
       if (tab === 'collection') { renderGameHubs(); renderCollection(); }
       if (tab === 'search') {
-        populateSetDatalistForGame('mtg');
-        syncPageSearchWishListDropdown();
+        populateSetDatalistForGame(activeGame);
+      syncPageSearchWishListDropdown();
         document.getElementById('pageSearchQuery')?.focus();
       }
-      if (tab === 'binders') { binderViewSubMode = 'library'; setBinderGameTab('all'); }
+      if (tab === 'binders') { binderViewSubMode = 'library'; setBinderGameTab(activeGame); }
       if (tab === 'decks') { deckViewSubMode = 'library'; renderDeckView(); }
       if (tab === 'wishlist') renderWishListView();
       if (tab === 'market') renderMarketView();
@@ -4378,16 +4503,18 @@
     }
 
     function renderGameHubs() {
-      const meta = GAMES.mtg;
-      const totalQty = cards.reduce((acc, c) => acc + Number(c.qty || 0), 0);
-      const totalVal = cards.reduce((acc, c) => acc + getCardUnitPrice(c) * Number(c.qty || 0), 0);
-      const foilQty = cards.filter(c => isFoilFinish(c.finish)).reduce((acc, c) => acc + Number(c.qty || 0), 0);
+      const meta = GAMES[activeGame] || GAMES.mtg;
+      const gc = cards.filter(c => (c.game || 'mtg') === activeGame);
+      const allVal = cards.reduce((acc, c) => acc + getCardUnitPrice(c) * Number(c.qty || 0), 0);
+      const totalQty = gc.reduce((acc, c) => acc + Number(c.qty || 0), 0);
+      const totalVal = gc.reduce((acc, c) => acc + getCardUnitPrice(c) * Number(c.qty || 0), 0);
+      const foilQty = gc.filter(c => isFoilFinish(c.finish)).reduce((acc, c) => acc + Number(c.qty || 0), 0);
       const foilPct = totalQty > 0 ? Math.round((foilQty / totalQty) * 100) : 0;
-      const top = [...cards].sort((a, b) => getCardUnitPrice(b) - getCardUnitPrice(a))[0];
+      const top = [...gc].sort((a, b) => getCardUnitPrice(b) - getCardUnitPrice(a))[0];
       const topName = top ? String(top.name).replace(/</g, '&lt;') : '—';
 
       const tile = (title, value, sub, valStyle = '') => `
-        <div class="hub-card mtg" style="opacity:1; cursor:default;">
+        <div class="hub-card ${meta.cls}" style="opacity:1; cursor:default;">
           <div class="hub-top"><span class="hub-title" style="font-size:12px; color:var(--text-muted);">${title}</span></div>
           <div class="hub-mid"><span class="hub-value" style="${valStyle}">${value}</span></div>
           <div class="hub-bot"><span>${sub}</span></div>
@@ -4395,11 +4522,11 @@
 
       document.getElementById('gameHubCards').innerHTML =
         tile('Collection Value', `€${totalVal.toFixed(2)}`, 'Cardmarket (EUR)') +
-        tile('Total Cards', String(totalQty), `${cards.length} unique printings`) +
+        tile('Total Cards', String(totalQty), `${gc.length} unique printings`) +
         tile('Foils', String(foilQty), `${foilPct}% of your collection`) +
         tile('Most Valuable Card', top ? `€${getCardUnitPrice(top).toFixed(2)}` : '—', topName);
 
-      document.getElementById('grandTotalValue').textContent = `€${totalVal.toFixed(2)}`;
+      document.getElementById('grandTotalValue').textContent = `€${allVal.toFixed(2)}`;
 
       const iconEl = document.getElementById('activeGameIcon');
       iconEl.className = `ws-icon ${meta.badgeCls}`;
@@ -4408,8 +4535,8 @@
       const badgeEl = document.getElementById('activeGameBadge');
       badgeEl.className = `badge-game ${meta.badgeCls}`;
       badgeEl.textContent = meta.subtitle;
-      document.getElementById('activeGameStats').textContent = `${totalQty} cards • ${cards.length} unique printings • €${totalVal.toFixed(2)} (Cardmarket)`;
-      document.getElementById('addForCurrentGameBtn').textContent = '+ Add Magic Card';
+      document.getElementById('activeGameStats').textContent = `${totalQty} cards • ${gc.length} unique printings • €${totalVal.toFixed(2)} (Cardmarket)`;
+      document.getElementById('addForCurrentGameBtn').textContent = activeGame === 'pokemon' ? '+ Add Pokémon Card' : '+ Add Magic Card';
 
       const soldTotalQty = soldCards.reduce((acc, s) => acc + Number(s.qty || 1), 0);
       const soldTotalRev = soldCards.reduce((acc, s) => acc + (Number(s.soldPriceEur || 0) * Number(s.qty || 1)), 0);
@@ -5264,7 +5391,7 @@
 
       let rawItems = [];
       try {
-        rawItems = await fetchScryfallPrintings({ query, setRaw, selectedLang, eraFilter, apiVarFilter });
+        rawItems = await fetchPrintingsForGame({ query, setRaw, selectedLang, eraFilter, apiVarFilter });
       } catch (err) {
         container.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:54px 16px; font-size:12px; color:var(--danger); background:var(--bg-input); border:1px solid var(--border); border-radius:14px;">No cards found for that query. Try another spelling, set code or language.</div>`;
         countBadge.textContent = '0 results';
@@ -5662,6 +5789,7 @@
     }
 
     async function checkCollectionPrices() {
+      if (activeGame === 'pokemon') return checkPokemonPrices();
       const mtgCards = cards.filter(c => c.game === 'mtg');
       if (!mtgCards.length) {
         alert('You have no Magic cards in your Collection to check yet.');
@@ -6150,7 +6278,7 @@
 
     function sbOwned(b) {
       const map = new Map();
-      cards.filter(c => String(c.setCode || '').toUpperCase() === b.code).forEach(c => {
+      cards.filter(c => c.game === (b.game || 'mtg') && String(c.setCode || '').toUpperCase() === b.code).forEach(c => {
         const k = sbKeyOf(c, b.master);
         map.set(k, (map.get(k) || 0) + Number(c.qty || 1));
       });
@@ -6158,9 +6286,10 @@
     }
 
     async function sbLoad(code) {
-      if (!sbCache[code]) sbCache[code] = (await fetchScryfallPrintings({ query: '', setRaw: `Set (${code})`, selectedLang: 'EN', eraFilter: 'all', apiVarFilter: 'all' }))
+      const ck = activeGame + ':' + code;
+      if (!sbCache[ck]) sbCache[ck] = (await fetchPrintingsForGame({ query: '', setRaw: `Set (${code})`, selectedLang: 'EN', eraFilter: 'all', apiVarFilter: 'all' }))
         .sort((a, b) => parseCollectorNumeric(a.number) - parseCollectorNumeric(b.number) || String(a.number).localeCompare(String(b.number)));
-      return sbCache[code];
+            return sbCache[ck];
     }
 
     // Normal: uma bolsa por número. Master: uma por número + acabamento.
@@ -6175,13 +6304,13 @@
       const code = (raw.match(/\(([a-z0-9]+)\)\s*$/i)?.[1] || raw).toUpperCase();
       const master = document.getElementById('sbMaster').checked;
       if (!code) return;
-      if (setBinders.some(b => b.code === code && b.master === master)) return alert('You already have this set binder.');
+      if (setBinders.some(b => b.code === code && b.master === master && (b.game || 'mtg') === activeGame)) return alert('You already have this set binder.');
       const btn = document.getElementById('sbCreate');
       btn.disabled = true; btn.textContent = 'Loading set...';
       try {
         const list = await sbLoad(code);
         if (!list.length) throw new Error('empty');
-        const b = { id: `set-${Date.now()}`, code, name: list[0].setName, master };
+        const b = { id: `set-${Date.now()}`, code, name: list[0].setName, master, game: activeGame };
         b.total = sbPockets(b, list).length;
         setBinders.push(b);
         document.getElementById('sbSetInput').value = '';
@@ -6194,7 +6323,7 @@
     }
 
     function renderSetShelf() {
-      document.getElementById('sbShelf').innerHTML = setBinders.map(b => {
+      document.getElementById('sbShelf').innerHTML = setBinders.filter(b => (b.game || 'mtg') === activeGame).map(b => {
         const have = Math.min(sbOwned(b).size, b.total);
         const pct = b.total ? Math.floor(have / b.total * 100) : 0;
         return `<div class="market-kpi-card" data-sb-open="${b.id}" style="cursor:pointer;">
@@ -6679,7 +6808,8 @@
 
     // ==================== DECK BUILDER, SUGGESTED DECKS & AI DECK BOT ====================
     // Conta só a versão exata: edição, número, acabamento e idioma
-    function getOwnedQtyForPrinting(item) {
+        function getOwnedQtyForPrinting(item) {
+      if (item.game === 'pokemon') return cards.filter(c => c.game === 'pokemon' && c.apiId === item.apiId).reduce((n, c) => n + Number(c.qty || 1), 0);
       const norm = (v) => String(v || '').toLowerCase().trim();
       return cards
         .filter(c => c.game === item.game
@@ -8289,6 +8419,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
     }
 
     function openAddModalForGame(gameId, destination = 'collection') {
+      if (gameId === 'pokemon') { switchTab('search'); return; }
       addModalDestination = destination;
       document.getElementById('apiGameSelect').value = gameId;
       document.getElementById('photoGameSelect').value = gameId;
@@ -8325,6 +8456,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
     // ==================== MULTI-API SET AUTOCOMPLETE & LIVE SEARCH ====================
 
     async function populateSetDatalistForGame(game) {
+      if (game === 'pokemon') return loadPkmnSets();
       const datalist = document.getElementById('apiSetDatalist');
       if (!datalist) return;
       datalist.innerHTML = '';
@@ -8390,7 +8522,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
       let rawItems = [];
 
       try {
-        rawItems = await fetchScryfallPrintings({ query, setRaw, selectedLang, eraFilter, apiVarFilter });
+        rawItems = await fetchPrintingsForGame({ query, setRaw, selectedLang, eraFilter, apiVarFilter });
       } catch (err) {
         container.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:44px; font-size:12px; color:var(--danger);">No cards found for that search. Try clearing the Set or switching language to "All Languages".</div>`;
         countBadge.textContent = '0 results';
@@ -9775,36 +9907,21 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
     let activeAppGame = 'mtg';
 
     function switchAppGame(game) {
-      activeAppGame = game;
-      const isPkmn = game === 'pokemon';
+  activeAppGame = game;
+  const isPkmn = game === 'pokemon';
+  document.body.dataset.game = game;
+  document.getElementById('switchMtgBtn')?.classList.toggle('active-mtg', !isPkmn);
+  document.getElementById('switchPkmnBtn')?.classList.toggle('active-pkmn', isPkmn);
+  ['nav-decks', 'mnav-decks'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = isPkmn ? 'none' : ''; });
+  const pv = document.getElementById('pokemonView'); if (pv) { pv.classList.add('hidden'); pv.style.display = 'none'; }
+  sbOpen = null; document.getElementById('sbView')?.classList.add('hidden');
+  if (isPkmn && activeTab === 'decks') activeTab = 'collection';
+  selectHomeGame(game);
+  if (isPkmn) loadPkmnSets(); else restoreMtgSetDatalists();
+  switchTab(activeTab);
+}
 
-      document.getElementById('switchMtgBtn')?.classList.toggle('active-mtg', !isPkmn);
-      document.getElementById('switchPkmnBtn')?.classList.toggle('active-pkmn', isPkmn);
-
-      const desktopNav = document.querySelector('header .nav-tabs');
-      const mobileNav = document.querySelector('nav.mobile-nav');
-      if (desktopNav) desktopNav.classList.toggle('hidden', isPkmn);
-      if (mobileNav) mobileNav.style.display = isPkmn ? 'none' : '';
-
-      ['collection', 'search', 'binders', 'decks', 'wishlist', 'market', 'community'].forEach(t => {
-        const el = document.getElementById(`view-${t}`);
-        if (el) el.classList.toggle('hidden', isPkmn || t !== activeTab);
-      });
-
-      const pkmnView = document.getElementById('pokemonView');
-      if (pkmnView) {
-        pkmnView.classList.toggle('hidden', !isPkmn);
-        pkmnView.style.display = isPkmn ? 'flex' : 'none';
-      }
-
-      if (!isPkmn) {
-        switchTab(activeTab);
-      } else {
-        window.dispatchEvent(new Event('bm:pokemon-activated'));
-      }
-    }
-
-    document.getElementById('switchMtgBtn')?.addEventListener('click', () => switchAppGame('mtg'));
+document.getElementById('switchMtgBtn')?.addEventListener('click', () => switchAppGame('mtg'));
     document.getElementById('switchPkmnBtn')?.addEventListener('click', () => switchAppGame('pokemon'));
 
     // Pokémon Add Card Modal Wiring (TCGdex via window.PokemonAPI)
