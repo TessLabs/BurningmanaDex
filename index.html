@@ -1283,6 +1283,9 @@
       box-shadow: 0 3px 12px rgba(34, 211, 238, 0.3);
     }
     body[data-game="lorcana"] { --neon: #22d3ee; }
+    .cm-link { position:absolute; top:6px; left:6px; z-index:6; font:700 9px/1 var(--font-mono, monospace); padding:3px 5px; border-radius:6px; background:rgba(0,0,0,.78); color:#7dd3fc; border:1px solid rgba(125,211,252,.45); text-decoration:none; }
+    .cm-link:hover { background:#7dd3fc; color:#000; }
+    .cm-link.inline { position:static; display:inline-block; margin-left:6px; vertical-align:middle; }
     </style>
 </head>
 <body>
@@ -3581,7 +3584,19 @@
     }
 
     let activeTab = 'collection';
-    let activeGame = 'mtg';
+    
+// ==================== CARDMARKET ====================
+const CM_GAME = { mtg: 'Magic', pokemon: 'Pokemon', lorcana: 'Lorcana' };
+function cardmarketUrl(c) {
+  const q = String(c?.name || '').split(' // ')[0].trim();
+  return `https://www.cardmarket.com/en/${CM_GAME[c?.game || 'mtg'] || 'Magic'}/Products/Search?searchString=${encodeURIComponent(q)}`;
+}
+function cmBtn(c, inline = false) {
+  if (!c || !c.name) return '';
+  return `<a class="cm-link${inline ? ' inline' : ''}" href="${cardmarketUrl(c)}" target="_blank" rel="noopener noreferrer" title="Open on Cardmarket" onclick="event.stopPropagation()">CM ↗</a>`;
+}
+
+let activeGame = 'mtg';
 
 // ==================== POKÉMON (TCGdex) ====================
 const PK_LANG = { EN: 'en', PT: 'pt', JP: 'ja', ZH: 'zh-tw', KO: 'ko', all: 'en' };
@@ -4646,7 +4661,7 @@ async function checkPokemonPrices() {
               <img src="${card.image}" alt="${card.name}" loading="lazy" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
               <span class="lang-flag-pill" title="Language: ${langObj.label}">${langObj.svg}</span>
               <span class="qty-badge">×${card.qty}</span>
-              ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}">${fx.badgeText}</span>` : ''}
+              ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}">${fx.badgeText}</span>` : ''} ${cmBtn(card)}
               <div class="card-bottom-tags">
                 <span class="mini-tag">${card.finish || card.condition}</span>
                 <span class="mini-tag neon">${card.setCode} #${card.number}</span>
@@ -4779,7 +4794,7 @@ async function checkPokemonPrices() {
         const allocText = allocs.length ? allocs.map(a => a.label).join(' • ') : 'Loose / Unassigned';
         return `
           <tr class="clickable-row" data-open-card="${card.id}">
-            <td><div class="td-card"><img src="${card.image}" class="td-thumb" onerror="handleSmartCardImgError(this, '${fallbackImg}')" /><div><div>${card.name}</div><div style="font-size:10px; color:var(--text-dim); font-weight:400;">${card.finish || 'Non-Foil'} • ${card.rarity}</div></div></div></td>
+            <td><div class="td-card"><img src="${card.image}" class="td-thumb" onerror="handleSmartCardImgError(this, '${fallbackImg}')" /><div><div>${card.name} ${cmBtn(card, true)}</div><div style="font-size:10px; color:var(--text-dim); font-weight:400;">${card.finish || 'Non-Foil'} • ${card.rarity}</div></div></div></td>
             <td style="color:var(--text-muted);">${card.setCode} #${card.number}</td>
             <td><span style="display:inline-flex; align-items:center; gap:6px;">${langObj.svg} <span class="mono">${card.condition || 'NM'}</span></span></td>
             <td style="color:var(--text-muted); font-size:11px;">${allocText}</td>
@@ -5068,7 +5083,7 @@ async function checkPokemonPrices() {
                 <img src="${item.image}" alt="${item.name}" loading="lazy" style="filter:saturate(0.88);" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
                 <span class="lang-flag-pill" title="Language: ${langObj.label}">${langObj.svg}</span>
                 <span class="qty-badge" style="background:rgba(6, 78, 59, 0.92); color:var(--emerald); border-color:rgba(52, 211, 153, 0.55);">SOLD ×${item.qty}</span>
-                ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}">${fx.badgeText}</span>` : ''}
+                ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}">${fx.badgeText}</span>` : ''} ${cmBtn(item)}
                 <div class="card-bottom-tags">
                   <span class="mini-tag">${item.soldDate || 'Sold'}</span>
                   <span class="mini-tag neon">${item.setCode} #${item.number}</span>
@@ -5103,7 +5118,7 @@ async function checkPokemonPrices() {
 
         return `
           <tr>
-            <td><div class="td-card"><img src="${item.image}" class="td-thumb" onerror="handleSmartCardImgError(this, '${fallbackImg}')" /><div><div>${item.name}</div><div style="font-size:10px; color:var(--text-dim); font-weight:400;">${item.finish || 'Non-Foil'}${item.buyerNote ? ' • ' + item.buyerNote : ''}</div></div></div></td>
+            <td><div class="td-card"><img src="${item.image}" class="td-thumb" onerror="handleSmartCardImgError(this, '${fallbackImg}')" /><div><div>${item.name} ${cmBtn(item, true)}</div><div style="font-size:10px; color:var(--text-dim); font-weight:400;">${item.finish || 'Non-Foil'}${item.buyerNote ? ' • ' + item.buyerNote : ''}</div></div></div></td>
             <td style="color:var(--text-muted);">${item.setCode} #${item.number}</td>
             <td><span style="display:inline-flex; align-items:center; gap:6px;">${langObj.svg} <span class="mono">${item.condition || 'NM'}</span></span></td>
             <td class="mono" style="color:var(--text-muted);">${item.soldDate || '—'}</td>
@@ -5281,7 +5296,7 @@ async function checkPokemonPrices() {
               <div class="api-item" style="cursor:default;">
                 <div class="api-item-art-wrap ${fx.foilClass}">
                   <img src="${c.image || makeFallbackCardArt('mtg', c.name, c.setCode, c.number, c.rarity)}" />
-                  ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''}
+                  ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''} ${cmBtn(c)}
                 </div>
                 <div style="font-size:11.5px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.name}</div>
                 <div class="mono" style="font-size:10px; color:var(--neon);">${c.setCode} • €${Number(c.priceEur || 0).toFixed(2)}</div>
@@ -5503,7 +5518,7 @@ async function checkPokemonPrices() {
               <img src="${item.image}" alt="${item.name}" loading="lazy" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
               <span class="lang-flag-pill" title="Language: ${langObj.label}">${langObj.svg}</span>
               ${ownedQty > 0 ? `<span class="qty-badge" style="color:var(--emerald); border-color:rgba(52,211,153,0.45);">Owned ×${ownedQty}</span>` : ''}
-              ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''}
+              ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''} ${cmBtn(item)}
               <div class="api-hover-overlay">
                 <button type="button" class="api-hover-btn col" data-page-pick-col="${idx}">+ Collection</button>
                 <button type="button" class="api-hover-btn wish" data-page-pick-wish="${idx}">★ Wish List</button>
@@ -5582,7 +5597,7 @@ async function checkPokemonPrices() {
               <div class="card-art-wrap ${fx.foilClass}">
                 <img src="${w.image}" alt="${w.name}" loading="lazy" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
                 ${hasDrop ? `<span class="drop-badge" title="Dropped from €${prevPrice.toFixed(2)}">↓ -€${dropAmt.toFixed(2)}</span>` : ''}
-                ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}">${fx.badgeText}</span>` : ''}
+                ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}">${fx.badgeText}</span>` : ''} ${cmBtn(w)}
                 <div class="card-bottom-tags">
                   <span class="mini-tag">${w.finish || 'Non-Foil'}</span>
                   <span class="mini-tag neon">${w.setCode} #${w.number}</span>
@@ -5739,7 +5754,7 @@ async function checkPokemonPrices() {
                 <div class="card-art-wrap ${fx.foilClass}">
                   <img src="${w.image}" alt="${w.name}" loading="lazy" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
                   <span class="drop-badge">↓ -${pct}% (-€${diff.toFixed(2)})</span>
-                  ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}">${fx.badgeText}</span>` : ''}
+                  ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}">${fx.badgeText}</span>` : ''} ${cmBtn(w)}
                   <div class="card-bottom-tags">
                     <span class="mini-tag">Was €${prev.toFixed(2)}</span>
                     <span class="mini-tag neon">${w.setCode} #${w.number}</span>
@@ -6000,7 +6015,7 @@ async function checkPokemonPrices() {
               <div class="td-card">
                 <img src="${item.image || fallbackImg}" class="td-thumb" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
                 <div>
-                  <div>${item.name}</div>
+                  <div>${item.name} ${cmBtn(item, true)}</div>
                   <div style="font-size:10px; color:var(--text-dim); font-weight:400;">${item.setLabel || ''}${item.notes ? ' • ' + item.notes : ''}</div>
                 </div>
               </div>
@@ -6189,7 +6204,7 @@ async function checkPokemonPrices() {
             <div style="width:100%;">
               <div class="card-art-wrap ${fx.foilClass}">
                 <img src="${item.image}" alt="${item.name}" loading="lazy" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
-                ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}">${fx.badgeText}</span>` : ''}
+                ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}">${fx.badgeText}</span>` : ''} ${cmBtn(item)}
                 <div class="card-bottom-tags">
                   <span class="mini-tag">${item.rarity}</span>
                   <span class="mini-tag neon">${item.setCode} #${item.number}</span>
@@ -6451,7 +6466,7 @@ async function checkPokemonPrices() {
         return `<div class="sb-card ${qty ? '' : 'missing'}">
           <div class="api-item-art-wrap ${fx.foilClass}">
             <img src="${c.image}" alt="${aiEsc(c.name)}" loading="lazy" />
-            ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''}
+            ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''} ${cmBtn(c)}
           </div>
           <div class="sb-meta">#${c.number}${b.master ? ' ' + sbType(c.finish) : ''} • ${formatMoney(c.priceEur)}${qty ? ` • ×${qty}` : ''}</div>
           <div class="sb-actions">
@@ -6744,7 +6759,7 @@ async function checkPokemonPrices() {
             <div class="pocket-slot ${fx.foilClass} ${isSwapSource ? 'swap-selected' : ''}" data-slot-click="${slotIdx}" title="${card.name} — Click to inspect or swap">
               <img src="${card.image}" alt="${card.name}" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
               <span class="pocket-price">${formatMoney(card.priceEur)}</span>
-              ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:5px; left:5px; font-size:8px; padding:1px 4px;">${fx.badgeText}</span>` : ''}
+              ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:5px; left:5px; font-size:8px; padding:1px 4px;">${fx.badgeText}</span>` : ''} ${cmBtn(card)}
               <div class="pocket-actions-top">
                 <button type="button" class="pocket-mini-btn swap" data-swap-slot="${slotIdx}" title="Swap / Move card to another pocket">⇄</button>
                 <button type="button" class="pocket-mini-btn del" data-clear-slot="${slotIdx}" title="Remove from pocket">✕</button>
@@ -6867,7 +6882,7 @@ async function checkPokemonPrices() {
             <button class="api-item" style="text-align:left;" data-assign-card="${c.id}">
               <div class="api-item-art-wrap ${fx.foilClass}">
                 <img src="${c.image}" alt="${c.name}" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
-                ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''}
+                ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''} ${cmBtn(c)}
               </div>
               <div style="font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.name}</div>
               <div style="font-size:10px; color:var(--text-muted);">${c.setCode} #${c.number} • ${formatMoney(c.priceEur)}</div>
@@ -8397,7 +8412,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
         <div class="detail-flex">
           <div class="detail-art-foil-wrap ${fx.foilClass}">
             <img src="${card.image}" alt="${card.name}" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
-            ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:8px; left:8px;">${fx.badgeText}</span>` : ''}
+            ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:8px; left:8px;">${fx.badgeText}</span>` : ''} ${cmBtn(card)}
           </div>
           <div class="detail-info">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
@@ -8633,7 +8648,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
             <div class="api-item-art-wrap ${fx.foilClass}">
               <img src="${item.image}" alt="${item.name}" loading="lazy" onerror="handleSmartCardImgError(this, '${fallbackImg}')" />
               <span class="lang-flag-pill" title="Language: ${langObj.label}">${langObj.svg}</span>
-              ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''}
+              ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''} ${cmBtn(item)}
               <div class="api-hover-overlay">
                 <button type="button" class="api-hover-btn col" data-pick-api="${idx}">+ Collection</button>
                 <button type="button" class="api-hover-btn wish" data-pick-wish="${idx}">★ Wish List</button>
@@ -10042,7 +10057,7 @@ document.getElementById('switchLorBtn')?.addEventListener('click', () => switchA
             <div class="api-item" data-pkmn-id="${c.id}" data-pkmn-lang="${lang}">
               <div class="api-item-art-wrap ${fx.foilClass}">
                 ${img ? `<img src="${img}" alt="${c.name}" loading="lazy" />` : ''}
-                ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''}
+                ${fx.badgeText ? `<span class="foil-pill-badge ${fx.badgeClass}" style="bottom:6px;">${fx.badgeText}</span>` : ''} ${cmBtn(c)}
                 <div class="api-hover-overlay">
                   <button type="button" class="api-hover-btn col" data-add-pkmn-id="${c.id}" data-add-pkmn-lang="${lang}">+ Add to Vault</button>
                 </div>
