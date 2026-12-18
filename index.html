@@ -6240,11 +6240,7 @@
         (sbOpen.rarity === 'all' || c.rarity === sbOpen.rarity) &&
         `${c.name} ${c.number}`.toLowerCase().includes(sbOpen.q));
       const size = Number(document.getElementById('sbSize').value);
-      const pages = Math.max(1, Math.ceil(shown.length / size));
-      sbOpen.page = Math.max(0, Math.min(sbOpen.page, pages - 1));
-      document.getElementById('sbPage').textContent = `Page ${sbOpen.page + 1} / ${pages}`;
-      grid.style.gridTemplateColumns = `repeat(${Math.sqrt(size)}, minmax(0, 1fr))`;
-      grid.innerHTML = shown.slice(sbOpen.page * size, (sbOpen.page + 1) * size).map(([k, c]) => {
+      const cardHtml = ([k, c]) => {
         const qty = own.get(k) || 0;
         const i = sbOpen.list.indexOf(c);
         // Efeito foil conforme a(s) cópia(s) que tens no Vault (só em cartas adquiridas)
@@ -6263,12 +6259,27 @@
             ${qty ? '' : `<button type="button" class="ai-preset-chip" data-sb-wish="${i}">★</button>`}
           </div>
         </div>`;
-      }).join('') || 'No cards match these filters.';
+      };
+      const cols = Math.sqrt(size);
+      const pageHtml = (n) => `<div class="binder-page">
+          <div class="page-meta"><span>Page ${n + 1}</span></div>
+          <div class="pocket-grid" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr));">${shown.slice(n * size, (n + 1) * size).map(cardHtml).join('')}</div>
+        </div>`;
+      const pages = Math.ceil(shown.length / size);
+      let html = '';
+      for (let n = 0; n < pages; n += 2) {
+        html += `<div class="binder-spread">
+          <div class="binder-rings">${'<div class="ring-loop"></div>'.repeat(5)}</div>
+          ${pageHtml(n)}${n + 1 < pages ? pageHtml(n + 1) : '<div class="binder-page"></div>'}
+        </div>`;
+      }
+      grid.innerHTML = html || 'No cards match these filters.';
     }
 
     function initSetBinders() {
       document.head.insertAdjacentHTML('beforeend', `<style>
-        #sbGrid{display:grid;gap:8px;max-width:900px;width:100%;margin:0 auto}
+        #sbGrid{display:flex;flex-direction:column;gap:24px}
+        #sbTop{position:fixed;right:16px;bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:40;box-shadow:0 6px 20px rgba(0,0,0,.6)}
         .sb-card img{width:100%;border-radius:6px;display:block}
         .sb-card.missing img{filter:grayscale(1) brightness(.3)}
         .sb-card{min-width:0}
@@ -6300,9 +6311,15 @@
             <button type="button" class="ai-preset-chip" id="sbFill">⚡ Auto-Fill from Vault</button>
             <button type="button" class="ai-preset-chip" id="sbCopy">📋 Copy missing list</button>
           </div>
-          <div class="sb-bar" style="margin:10px 0;"><button type="button" class="ai-preset-chip" id="sbPrev">‹ Prev</button><span id="sbPage"></span><button type="button" class="ai-preset-chip" id="sbNext">Next ›</button></div>
-          <div id="sbGrid"></div>
+          <div id="sbGrid" class="binder-cover" style="margin-top:12px;"></div>
         </div>`);
+      // Botão "voltar ao topo", do lado direito
+      document.body.insertAdjacentHTML('beforeend', '<button type="button" class="btn-neon hidden" id="sbTop">↑ Top</button>');
+      const view = document.getElementById('sbView'), top = document.getElementById('sbTop');
+      const syncTop = () => top.classList.toggle('hidden', !(view.offsetParent && view.getBoundingClientRect().top < -200));
+      document.addEventListener('scroll', syncTop, { capture: true, passive: true });
+      document.addEventListener('click', () => setTimeout(syncTop, 0));
+      top.addEventListener('click', () => view.scrollIntoView({ behavior: 'smooth' }));
       const on = (id, ev, fn) => document.getElementById(id).addEventListener(ev, fn);
       on('sbCreate', 'click', createSetBinder);
       on('sbShelf', 'click', (e) => {
@@ -6323,8 +6340,6 @@
       on('sbRarity', 'change', e => set('rarity', e.target.value));
       on('sbSize', 'change', () => set('page', 0));
       on('sbSearch', 'input', e => set('q', e.target.value.toLowerCase()));
-      on('sbPrev', 'click', () => set('page', sbOpen.page - 1));
-      on('sbNext', 'click', () => set('page', sbOpen.page + 1));
       on('sbGrid', 'click', (e) => {
         const add = e.target.closest('[data-sb-add]'), wish = e.target.closest('[data-sb-wish]');
         if (add) openQuickAdd('collection', sbOpen.list[add.dataset.sbAdd], null);
