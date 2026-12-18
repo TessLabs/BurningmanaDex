@@ -1277,6 +1277,12 @@
       *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
     }
   body[data-game="pokemon"] { --neon: #facc15; }
+    .game-switch-btn.active-lor {
+      background: linear-gradient(90deg, #22d3ee, #eab308);
+      color: #09090b;
+      box-shadow: 0 3px 12px rgba(34, 211, 238, 0.3);
+    }
+    body[data-game="lorcana"] { --neon: #22d3ee; }
     </style>
 </head>
 <body>
@@ -1368,6 +1374,7 @@
           <div class="game-switcher" role="group" aria-label="Game Switcher">
             <button type="button" class="game-switch-btn active-mtg" id="switchMtgBtn">Magic</button>
             <button type="button" class="game-switch-btn" id="switchPkmnBtn">Pokémon</button>
+<button type="button" class="game-switch-btn" id="switchLorBtn">Lorcana</button>
           </div>
           <button class="btn-secondary" id="accountBtn" title="Change username or password">⚙ Account</button>
           <button class="btn-secondary" id="logoutBtn" title="Sign Out">Sign Out</button>
@@ -3151,12 +3158,14 @@
 
     const GAMES = {
       mtg: { id: 'mtg', name: 'Magic: The Gathering', short: 'MTG', cls: 'mtg', badgeCls: 'badge-mtg', color: '#c084fc', subtitle: 'Commander, Staples & Mythics' },
-  pokemon: { id: 'pokemon', name: 'Pokémon TCG', short: 'PKMN', cls: 'pkmn', badgeCls: 'badge-pkmn', color: '#facc15', subtitle: 'Holos, Illustration Rares & Sets' }
+  pokemon: { id: 'pokemon', name: 'Pokémon TCG', short: 'PKMN', cls: 'pkmn', badgeCls: 'badge-pkmn', color: '#facc15', subtitle: 'Holos, Illustration Rares & Sets' },
+  lorcana: { id: 'lorcana', name: 'Disney Lorcana', short: 'LOR', cls: 'lor', badgeCls: 'badge-lor', color: '#22d3ee', subtitle: 'Enchanted, Legendaries & Sets' }
 };
 
     const GAME_FINISHES = {
       mtg: ['Non-Foil', 'Traditional Foil', 'Etched Foil', 'Surge Foil', 'Galaxy / Textured Foil', 'Borderless / Extended', 'Showcase / Retro'],
-  pokemon: ['Normal', 'Reverse Holo', 'Holo', '1st Edition']
+  pokemon: ['Normal', 'Reverse Holo', 'Holo', '1st Edition'],
+  lorcana: ['Normal', 'Cold Foil']
 };
 
     // Strict Foil vs Non-Foil helper
@@ -3454,7 +3463,12 @@
         { value: 'rare', label: 'Rare' },
         { value: 'uncommon_common', label: 'Uncommon / Common' }
       ],
-        pokemon: [
+          lorcana: [
+    { value: 'all', label: 'All Lorcana Versions' },
+    { value: 'foil', label: 'Cold Foil' },
+    { value: 'regular', label: 'Normal' }
+  ],
+  pokemon: [
     { value: 'all', label: 'All Pokémon Versions' },
     { value: 'foil', label: 'Holo / Reverse / 1st Ed.' },
     { value: 'regular', label: 'Normal' }
@@ -3578,7 +3592,64 @@ window.PokemonAPI = {
   listSets: (lang = 'en') => _tcg(`${lang}/sets`),
   getSet: (id, lang = 'en') => _tcg(`${lang}/sets/${encodeURIComponent(id)}`)
 };
+const LOR_USD_EUR = 0.92; // conversão aproximada: a Lorcast só dá preços em USD
+const _lor = async (path) => { const r = await fetch('https://api.lorcast.com/v0/' + path); if (!r.ok) throw new Error('Lorcast ' + r.status); return r.json(); };
+let lorSets = [];
+const lorTitle = (r) => String(r || 'Common').replace(/_/g, ' ').replace(/\b\w/g, m => m.toUpperCase());
+function lorItem(c) {
+  const n = Number(c.prices?.usd || 0) * LOR_USD_EUR, f = Number(c.prices?.usd_foil || 0) * LOR_USD_EUR;
+  const code = String(c.set?.code || '').toUpperCase();
+  return { game: 'lorcana', apiSource: 'lorcast', apiId: c.id, language: 'EN', name: c.version ? `${c.name} - ${c.version}` : c.name,
+    setName: c.set?.name || code, setCode: code, number: String(c.collector_number ?? ''), rarity: lorTitle(c.rarity),
+    finish: 'Normal', isFoilVersion: false, variantLabel: '[EN] Normal', priceEur: n || f, releaseDate: c.released_at || '',
+    typeLine: Array.isArray(c.type) ? c.type.join(' ') : (c.type || 'Lorcana Card'),
+    image: c.image_uris?.digital?.normal || makeFallbackCardArt('lorcana', c.name, code, c.collector_number, 'Rare'),
+    pkFinishes: ['Normal', 'Cold Foil'], pkPrices: { Normal: n || f, 'Cold Foil': f || n }, _detail: true };
+}
+async function loadLorSets() {
+  if (!lorSets.length) { try { lorSets = (await _lor('sets')).results || []; } catch (e) { lorSets = []; } }
+  fillSetDatalists(lorSets.map(x => `${x.name} (${String(x.code).toUpperCase()})`));
+}
+async function fetchLorcanaPrintings({ query, setRaw }) {
+  const code = String(setRaw || '').match(/\(([^()]+)\)\s*$/)?.[1] || '';
+  let q = query || '';
+  if (code) q = `set:${code.toLowerCase()}`;
+  else if (!q) return [];
+  const list = ((await _lor('cards/search?q=' + encodeURIComponent(q))).results || []).map(lorItem);
+  const f = String(query || '').toLowerCase();
+  return (code && f ? list.filter(c => c.name.toLowerCase().includes(f)) : list)
+    .sort((a, b) => parseFloat(a.number) - parseFloat(b.number) || String(a.number).localeCompare(String(b.number)));
+}
+async function checkLorcanaPrices() {
+  const lc = cards.filter(c => c.game === 'lorcana');
+  if (!lc.length) return alert('You have no Lorcana cards in your Collection to check yet.');
+  const btn = document.getElementById('checkCollectionPricesBtn'), orig = btn.textContent; btn.disabled = true;
+  const got = new Map(), sets = [...new Set(lc.map(c => c.setCode))];
+  for (const [i, code] of sets.entries()) {
+    btn.textContent = `↻ Scanning ${i + 1}/${sets.length}...`;
+    try { ((await _lor('cards/search?q=' + encodeURIComponent('set:' + code.toLowerCase()))).results || []).forEach(c => got.set(c.id, lorItem(c).pkPrices)); } catch (e) {}
+  }
+  if (got.size) lc.forEach(c => { delete c.prevPriceEur; delete c.priceCheckedAt; });
+  let updated = 0;
+  lc.forEach(c => {
+    const pr = got.get(c.apiId); const p = pr && (pr[c.finish] || pr.Normal);
+    if (!(p > 0)) return;
+    const old = Number(c.priceEur || 0);
+    if (old > 0 && Math.abs(p - old) >= 0.005) c.prevPriceEur = old;
+    c.priceEur = p; c.priceCheckedAt = Date.now(); updated++;
+  });
+  saveState(); btn.textContent = orig; btn.disabled = false; renderMarketView();
+  const { ups, downs } = getCollectionMovers();
+  alert(`Checked ${updated} Lorcana card(s): ${ups.length} going up, ${downs.length} going down.`);
+}
 let pkSets = [];
+function fillSetDatalists(opts) {
+  const html = opts.map(v => `<option value="${aiEsc(v)}"></option>`).join('');
+  const a = document.getElementById('apiSetDatalist'); if (a) a.innerHTML = html;
+  const b = document.getElementById('sbSets');
+  if (b) { if (window._sbSetsMtg === undefined) window._sbSetsMtg = b.innerHTML; b.innerHTML = html; }
+}
+const loadGameSets = (g) => g === 'lorcana' ? loadLorSets() : loadPkmnSets();
 async function loadPkmnSets() {
   if (!pkSets.length) { try { pkSets = await PokemonAPI.listSets('en'); } catch (e) { pkSets = []; } }
   fillPkmnSetDatalist();
@@ -3619,7 +3690,7 @@ async function fetchPokemonPrintings({ query, setRaw, selectedLang }) {
   if (!query) return [];
   return (await PokemonAPI.searchCards(query, lang)).map(c => pkItemFromBrief(c, '', '', lang));
 }
-const fetchPrintingsForGame = (o) => activeGame === 'pokemon' ? fetchPokemonPrintings(o) : fetchScryfallPrintings(o);
+const fetchPrintingsForGame = (o) => activeGame === 'pokemon' ? fetchPokemonPrintings(o) : activeGame === 'lorcana' ? fetchLorcanaPrintings(o) : fetchScryfallPrintings(o);
 function pkPrices(d) {
   const cm = d.pricing?.cardmarket || {};
   const base = Number(cm.trend || cm.avg || 0), foil = Number(cm['trend-holo'] || cm['avg-holo'] || base);
@@ -3651,7 +3722,7 @@ function setupQuickAddFinish(card) {
       const line = document.querySelector('#quickAddCardInfo .mono'); if (line) line.textContent = `${c.variantLabel} • ${formatMoney(c.priceEur)}`;
     });
   }
-  const pk = card.game === 'pokemon' && card.pkFinishes;
+  const pk = card.game !== 'mtg' && card.pkFinishes;
   g.classList.toggle('hidden', !pk);
   if (pk) g.querySelector('select').innerHTML = card.pkFinishes.map(f => `<option${f === card.finish ? ' selected' : ''}>${f}</option>`).join('');
 }
@@ -4521,7 +4592,7 @@ async function checkPokemonPrices() {
         </div>`;
 
       document.getElementById('gameHubCards').innerHTML =
-        tile('Collection Value', `€${totalVal.toFixed(2)}`, 'Cardmarket (EUR)') +
+        tile('Collection Value', `€${totalVal.toFixed(2)}`, (activeGame === 'lorcana' ? 'Lorcast (USD → EUR aprox.)' : 'Cardmarket (EUR)')) +
         tile('Total Cards', String(totalQty), `${gc.length} unique printings`) +
         tile('Foils', String(foilQty), `${foilPct}% of your collection`) +
         tile('Most Valuable Card', top ? `€${getCardUnitPrice(top).toFixed(2)}` : '—', topName);
@@ -4536,7 +4607,7 @@ async function checkPokemonPrices() {
       badgeEl.className = `badge-game ${meta.badgeCls}`;
       badgeEl.textContent = meta.subtitle;
       document.getElementById('activeGameStats').textContent = `${totalQty} cards • ${gc.length} unique printings • €${totalVal.toFixed(2)} (Cardmarket)`;
-      document.getElementById('addForCurrentGameBtn').textContent = activeGame === 'pokemon' ? '+ Add Pokémon Card' : '+ Add Magic Card';
+      document.getElementById('addForCurrentGameBtn').textContent = ({ pokemon: '+ Add Pokémon Card', lorcana: '+ Add Lorcana Card' })[activeGame] || '+ Add Magic Card';
 
       const soldTotalQty = soldCards.reduce((acc, s) => acc + Number(s.qty || 1), 0);
       const soldTotalRev = soldCards.reduce((acc, s) => acc + (Number(s.soldPriceEur || 0) * Number(s.qty || 1)), 0);
@@ -5790,6 +5861,7 @@ async function checkPokemonPrices() {
 
     async function checkCollectionPrices() {
       if (activeGame === 'pokemon') return checkPokemonPrices();
+      if (activeGame === 'lorcana') return checkLorcanaPrices();
       const mtgCards = cards.filter(c => c.game === 'mtg');
       if (!mtgCards.length) {
         alert('You have no Magic cards in your Collection to check yet.');
@@ -6809,7 +6881,7 @@ async function checkPokemonPrices() {
     // ==================== DECK BUILDER, SUGGESTED DECKS & AI DECK BOT ====================
     // Conta só a versão exata: edição, número, acabamento e idioma
         function getOwnedQtyForPrinting(item) {
-      if (item.game === 'pokemon') return cards.filter(c => c.game === 'pokemon' && c.apiId === item.apiId).reduce((n, c) => n + Number(c.qty || 1), 0);
+      if (item.game !== 'mtg') return cards.filter(c => c.game === item.game && c.apiId === item.apiId).reduce((n, c) => n + Number(c.qty || 1), 0);
       const norm = (v) => String(v || '').toLowerCase().trim();
       return cards
         .filter(c => c.game === item.game
@@ -8419,7 +8491,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
     }
 
     function openAddModalForGame(gameId, destination = 'collection') {
-      if (gameId === 'pokemon') { switchTab('search'); return; }
+      if (gameId !== 'mtg') { switchTab('search'); return; }
       addModalDestination = destination;
       document.getElementById('apiGameSelect').value = gameId;
       document.getElementById('photoGameSelect').value = gameId;
@@ -8456,7 +8528,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
     // ==================== MULTI-API SET AUTOCOMPLETE & LIVE SEARCH ====================
 
     async function populateSetDatalistForGame(game) {
-      if (game === 'pokemon') return loadPkmnSets();
+      if (game !== 'mtg') return loadGameSets(game);
       const datalist = document.getElementById('apiSetDatalist');
       if (!datalist) return;
       datalist.innerHTML = '';
@@ -9908,21 +9980,23 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
 
     function switchAppGame(game) {
   activeAppGame = game;
-  const isPkmn = game === 'pokemon';
+  const isPkmn = game !== 'mtg';
   document.body.dataset.game = game;
   document.getElementById('switchMtgBtn')?.classList.toggle('active-mtg', !isPkmn);
-  document.getElementById('switchPkmnBtn')?.classList.toggle('active-pkmn', isPkmn);
+  document.getElementById('switchPkmnBtn')?.classList.toggle('active-pkmn', game === 'pokemon');
+  document.getElementById('switchLorBtn')?.classList.toggle('active-lor', game === 'lorcana');
   ['nav-decks', 'mnav-decks'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = isPkmn ? 'none' : ''; });
   const pv = document.getElementById('pokemonView'); if (pv) { pv.classList.add('hidden'); pv.style.display = 'none'; }
   sbOpen = null; document.getElementById('sbView')?.classList.add('hidden');
   if (isPkmn && activeTab === 'decks') activeTab = 'collection';
   selectHomeGame(game);
-  if (isPkmn) loadPkmnSets(); else restoreMtgSetDatalists();
+  if (isPkmn) loadGameSets(game); else restoreMtgSetDatalists();
   switchTab(activeTab);
 }
 
 document.getElementById('switchMtgBtn')?.addEventListener('click', () => switchAppGame('mtg'));
     document.getElementById('switchPkmnBtn')?.addEventListener('click', () => switchAppGame('pokemon'));
+document.getElementById('switchLorBtn')?.addEventListener('click', () => switchAppGame('lorcana'));
 
     // Pokémon Add Card Modal Wiring (TCGdex via window.PokemonAPI)
     const pkmnModal = document.getElementById('pkmnAddModal');
