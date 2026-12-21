@@ -1863,7 +1863,8 @@
               <span class="page-indicator" id="deckFormatBadge">Commander (100)</span>
             </div>
             <div class="filter-right">
-              <button type="button" class="btn-secondary" id="shareDeckBtn" title="Publish this deck to the Community">🌐 Share Deck</button>
+              <button type="button" class="btn-neon" id="playtestMoxgateBtn" title="Open this deck in the Moxgate Magic simulator (free, in your browser)">▶ Playtest on Moxgate</button>
+<button type="button" class="btn-secondary" id="shareDeckBtn" title="Publish this deck to the Community">🌐 Share Deck</button>
               <button type="button" class="btn-neon" id="openAiChatBtn">🤖 AI Assistant</button>
               <button type="button" class="btn-neon" id="runAiDeckCoachBtn">✦ AI Deck Feedback</button>
               <button type="button" class="btn-secondary" id="addMissingToWishBtn" style="color:#facc15;">★ Send Missing to Wish List</button>
@@ -7504,6 +7505,7 @@ async function checkPokemonPrices() {
       gBadge.className = `badge-game ${meta.badgeCls}`;
       gBadge.textContent = meta.short;
       document.getElementById('deckFormatBadge').textContent = deck.format;
+      document.getElementById('playtestMoxgateBtn').style.display = deck.game === 'mtg' ? '' : 'none';
       document.getElementById('deckEditorTitle').textContent = deck.name;
       document.getElementById('deckNotesInput').value = deck.notes || '';
 
@@ -8246,7 +8248,38 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
       };
     }
 
-    async function publishCommunityDeck(deckId) {
+    // ==================== MOXGATE (Challenge Link, só deck) ====================
+function moxgateDeckText(deck) {
+  const clean = (n) => String(n || '').trim();
+  const line = (e) => `${Math.max(1, Number(e.qty || 1))} ${clean(e.name)}`;
+  const entries = (deck.entries || []).filter(e => clean(e.name));
+  const cmdrs = entries.filter(e => e.commander), main = entries.filter(e => !e.commander);
+  const side = (deck.sideboard || []).filter(e => clean(e.name));
+  const out = ['About', `Name ${clean(deck.name) || 'Dex deck'}`, ''];
+  if (cmdrs.length) out.push('Commander', ...cmdrs.map(line), '', 'Deck');
+  out.push(...main.map(line));
+  if (side.length) out.push('', 'Sideboard', ...side.map(line));
+  return out.join('\n');
+}
+function moxgateFormat(deck) {
+  const t = `${deck.legalFormat || ''} ${deck.format || ''}`.toLowerCase();
+  if (t.includes('commander')) return 'commander';
+  return ['standard', 'pioneer', 'modern', 'pauper', 'legacy'].find(f => t.includes(f)) || '';
+}
+function moxgateUrl(deck) {
+  const f = moxgateFormat(deck);
+  return `https://www.moxgate.com/play?v=1&dt=${encodeURIComponent(moxgateDeckText(deck))}${f ? '&f=' + f : ''}&src=dex`;
+}
+function playtestOnMoxgate(deckId) {
+  const deck = decks.find(d => d.id === deckId);
+  if (!deck || !(deck.entries || []).length) { alert('Add some cards to the deck before playtesting it.'); return; }
+  const url = moxgateUrl(deck);
+  if (url.length > 15000) { alert('This deck is too large for a plain Moxgate link.'); return; }
+  const w = window.open(url, '_blank', 'noopener');
+  if (!w) { try { navigator.clipboard.writeText(url); } catch (e) {} alert('Your browser blocked the new tab. The Moxgate link was copied to your clipboard: paste it in a new tab.'); }
+}
+
+async function publishCommunityDeck(deckId) {
       if (commNeedCloud()) return;
       const deck = decks.find(d => d.id === deckId);
       if (!deck || !(deck.entries || []).length) { alert('Add some cards to the deck before sharing it.'); return; }
@@ -9456,6 +9489,7 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
     document.getElementById('tradeSendBtn').addEventListener('click', submitTradeProposal);
     document.getElementById('tradeProposalModal').addEventListener('input', recalcTrade);
     document.getElementById('shareDeckBtn').addEventListener('click', () => publishCommunityDeck(activeDeckId));
+    document.getElementById('playtestMoxgateBtn').addEventListener('click', () => playtestOnMoxgate(activeDeckId));
 
     document.addEventListener('click', async (e) => {
       const t = e.target;
