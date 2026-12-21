@@ -2871,14 +2871,16 @@
         </div>
         <div class="form-group">
           <label>Model</label>
-          <input type="text" id="aiModel" class="input-dark" placeholder="e.g. claude-sonnet-5-5" />
+          <input type="text" id="aiModel" class="input-dark" list="aiModelList" placeholder="e.g. claude-sonnet-5-5" />
+<datalist id="aiModelList"><option value="claude-opus-5-5"></option><option value="claude-sonnet-5-5"></option><option value="claude-haiku-5-5"></option><option value="gemini-3.5-flash"></option><option value="gpt-4.1"></option></datalist>
         </div>
         <div class="form-group hidden" id="aiBaseUrlRow">
           <label>Base URL</label>
           <input type="text" id="aiBaseUrl" class="input-dark" placeholder="https://api.openai.com/v1" />
         </div>
         <div style="font-size:11px; color:var(--text-muted);">The key stays in this browser only (localStorage) and is sent straight to the provider. It is not synced to your cloud vault.</div>
-        <div id="aiSettingsStatus" class="ai-bot-reply hidden"></div>
+        <div class="form-group"><label style="display:flex;gap:8px;align-items:center;"><input type="checkbox" id="aiUseWeb" /> 🌐 Live web search (Claude and Gemini): current meta, bans, new sets</label></div>
+<div id="aiSettingsStatus" class="ai-bot-reply hidden"></div>
         <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
           <button type="button" class="btn-secondary" id="aiTestBtn">Test</button>
           <button type="button" class="btn-neon" id="aiSaveSettingsBtn">Save</button>
@@ -3242,7 +3244,7 @@
 
     const UNLIMITED_BASIC_NAMES = new Set([
       'plains', 'island', 'swamp', 'mountain', 'forest', 'wastes',
-      'snow-covered plains', 'snow-covered island', 'snow-covered swamp', 'snow-covered mountain', 'snow-covered forest'
+      'grass energy', 'fire energy', 'water energy', 'lightning energy', 'psychic energy', 'fighting energy', 'darkness energy', 'metal energy', 'basic grass energy', 'basic fire energy', 'basic water energy', 'basic lightning energy', 'basic psychic energy', 'basic fighting energy', 'basic darkness energy', 'basic metal energy', 'snow-covered plains', 'snow-covered island', 'snow-covered swamp', 'snow-covered mountain', 'snow-covered forest'
     ]);
 
     function isUnlimitedBasicResource(game, cardName) {
@@ -3662,7 +3664,7 @@ function lorItem(c) {
   return { game: 'lorcana', apiSource: 'lorcast', apiId: c.id, language: 'EN', name: c.version ? `${c.name} - ${c.version}` : c.name,
     setName: c.set?.name || code, setCode: code, number: String(c.collector_number ?? ''), rarity: lorTitle(c.rarity),
     finish: 'Normal', isFoilVersion: false, variantLabel: '[EN] Normal', priceEur: n || f, releaseDate: c.released_at || '',
-    typeLine: Array.isArray(c.type) ? c.type.join(' ') : (c.type || 'Lorcana Card'),
+    cmc: Number(c.cost || 0), ink: c.ink || '', typeLine: Array.isArray(c.type) ? c.type.join(' ') : (c.type || 'Lorcana Card'),
     image: c.image_uris?.digital?.normal || makeFallbackCardArt('lorcana', c.name, code, c.collector_number, 'Rare'),
     pkFinishes: ['Normal', 'Cold Foil'], pkPrices: { Normal: n || f, 'Cold Foil': f || n }, _detail: true };
 }
@@ -3670,7 +3672,31 @@ async function loadLorSets() {
   if (!lorSets.length) { try { lorSets = (await _lor('sets')).results || []; } catch (e) { lorSets = []; } }
   fillSetDatalists(lorSets.map(x => `${x.name} (${String(x.code).toUpperCase()})`));
 }
+async function fetchLorcanaApiExtra({ query, setNum }) {
+  try {
+    const search = setNum ? `set_num=${setNum}` : `name~${query}`;
+    const r = await fetch(`https://api.lorcana-api.com/cards/fetch?search=${encodeURIComponent(search)}&pagesize=1000`);
+    if (!r.ok) return [];
+    const arr = await r.json();
+    return (Array.isArray(arr) ? arr : []).filter(c => c && c.Name && (c.Set_Num ?? c.Set_ID) != null && c.Card_Num != null).map(c => {
+      const code = String(c.Set_Num ?? c.Set_ID).toUpperCase();
+      return { game: 'lorcana', apiSource: 'lorcana-api', apiId: `lcapi-${code}-${c.Card_Num}`, language: 'EN', name: c.Name, setName: c.Set_Name || code,
+        setCode: code, number: String(parseInt(c.Card_Num, 10) || c.Card_Num), rarity: lorTitle(c.Rarity), finish: 'Normal', isFoilVersion: false,
+        variantLabel: '[EN] Normal', priceEur: 0, releaseDate: '', cmc: Number(c.Cost || 0), ink: c.Color || '', typeLine: c.Type || 'Lorcana Card',
+        image: c.Image || makeFallbackCardArt('lorcana', c.Name, code, c.Card_Num, 'Rare'), pkFinishes: ['Normal', 'Cold Foil'], pkPrices: { Normal: 0, 'Cold Foil': 0 }, _detail: true };
+    });
+  } catch (e) { return []; }
+}
 async function fetchLorcanaPrintings({ query, setRaw }) {
+  const list = await fetchLorcanaLorcast({ query, setRaw });
+  const code = String(setRaw || '').match(/\(([^()]+)\)\s*$/)?.[1] || '';
+  const extra = await fetchLorcanaApiExtra({ query, setNum: /^\d+$/.test(code) ? code : '' });
+  const key = (c) => `${String(c.setCode).toUpperCase()}-${parseInt(c.number, 10) || c.number}`;
+  const have = new Set(list.map(key)), f = String(query || '').toLowerCase();
+  const more = extra.filter(c => !have.has(key(c)) && (!f || c.name.toLowerCase().includes(f)));
+  return list.concat(more).sort((a, b) => parseFloat(a.number) - parseFloat(b.number) || String(a.number).localeCompare(String(b.number)));
+}
+async function fetchLorcanaLorcast({ query, setRaw }) {
   const code = String(setRaw || '').match(/\(([^()]+)\)\s*$/)?.[1] || '';
   let q = query || '';
   if (code) q = `set:${code.toLowerCase()}`;
@@ -3924,7 +3950,7 @@ async function checkPokemonPrices() {
       openai: { model: 'gpt-4.1', baseUrl: 'https://api.openai.com/v1' },
       gemini: { model: 'gemini-3.5-flash' }
     };
-    let aiSettings = Object.assign({ provider: 'anthropic', apiKey: '', model: AI_DEFAULTS.anthropic.model, baseUrl: AI_DEFAULTS.openai.baseUrl, useVault: true }, lsJson(AI_SETTINGS_KEY, {}));
+    let aiSettings = Object.assign({ provider: 'anthropic', apiKey: '', model: AI_DEFAULTS.anthropic.model, baseUrl: AI_DEFAULTS.openai.baseUrl, useVault: true, useWeb: true }, lsJson(AI_SETTINGS_KEY, {}));
     let aiChats = lsJson(AI_CHATS_KEY, {});
     const aiLive = {}; // deckId -> [{actions, applied}] aligned with chat index (memory only)
     let aiBusy = false;
@@ -7497,6 +7523,17 @@ async function checkPokemonPrices() {
 
       document.getElementById('deckEditorStats').textContent = `${totalCards} / ${deck.targetCount} cards • Owned in Vault: ${ownedTotal} • Missing: ${missingTotal} • Est. Value: €${estValue.toFixed(2)}`;
 
+      if (deck.game !== 'mtg') {
+        const warn = [];
+        const over = entries.filter(e => Number(e.qty || 1) > 4 && !isUnlimitedBasicResource(deck.game, e.name)).length;
+        if (over) warn.push(`${over} card(s) over 4 copies`);
+        if (deck.game === 'lorcana') {
+          const inks = new Set(entries.map(e => e.ink).filter(Boolean));
+          if (inks.size > 2) warn.push(`${inks.size} inks (max 2)`);
+          if (totalCards < 60) warn.push('minimum 60 cards');
+        } else if (totalCards !== 60) warn.push('exactly 60 cards');
+        if (warn.length) document.getElementById('deckEditorStats').textContent += ' • ⚠ ' + warn.join(', ');
+      }
       const buckets = [0, 0, 0, 0, 0, 0, 0];
       entries.forEach(e => {
         const cost = Math.min(6, Math.max(0, Math.round(Number(e.cmc || 0))));
@@ -7609,8 +7646,11 @@ async function checkPokemonPrices() {
       resultsBox.innerHTML = `<div style="text-align:center; padding:24px; font-size:12px; color:var(--neon);">Searching live API for "${q}"...</div>`;
       let apiCandidates = [];
       try {
-        if (deck.game === 'mtg') {
-          const res = await fetch(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&unique=cards`);
+        if (deck.game === 'pokemon') {
+apiCandidates = (await PokemonAPI.searchCards(q, 'en')).slice(0, 15).map(c => { const it = pkItemFromBrief(c, '', '', 'en'); return { name: it.name, setCode: it.setCode, number: it.number, cmc: 0, priceEur: 0, image: it.image }; });
+} else if (deck.game === 'lorcana') {
+apiCandidates = (await fetchLorcanaPrintings({ query: q })).slice(0, 15).map(it => ({ name: it.name, setCode: it.setCode, number: it.number, cmc: it.cmc, ink: it.ink, priceEur: it.priceEur, image: it.image }));
+} else if (deck.game === 'mtg') { const res = await fetch(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}&unique=cards`);
           const data = await res.json();
           apiCandidates = (data.data || []).slice(0, 15).map(c => ({
             name: c.name,
@@ -7892,13 +7932,30 @@ async function checkPokemonPrices() {
       return !!aiSettings.apiKey && !!aiSettings.model;
     }
 
+    let aiRecentSets = '';
+    async function aiLoadRecentSets() {
+      if (aiRecentSets) return;
+      try {
+        const j = await (await fetch('https://api.scryfall.com/sets')).json();
+        const today = new Date().toISOString().slice(0, 10);
+        const ok = (j.data || []).filter(x => ['core', 'expansion'].includes(x.set_type) && x.released_at).sort((a, b) => b.released_at.localeCompare(a.released_at));
+        const fmt = (x) => `${x.name} (${String(x.code).toUpperCase()}, ${x.released_at})`;
+        aiRecentSets = 'Latest released: ' + ok.filter(x => x.released_at <= today).slice(0, 8).map(fmt).join('; ') + '. Upcoming: ' + (ok.filter(x => x.released_at > today).slice(0, 3).map(fmt).join('; ') || 'none listed') + '.';
+      } catch (e) { aiRecentSets = '(set list unavailable)'; }
+    }
+    function aiFreshnessBlock() {
+      return `TODAY'S DATE: ${new Date().toISOString().slice(0, 10)}. Your training data is OLDER than today: trust this date and the data below over your memory. Recent Magic sets (from Scryfall): ${aiRecentSets || '(unavailable)'} For current Standard rotation, ban lists, prices or the metagame, verify with the scryfall tool or web search before answering; if you cannot verify, say so instead of guessing.`;
+    }
+
     async function callLLM(system, messages) {
       const s = aiSettings;
+      await aiLoadRecentSets();
+      system = aiFreshnessBlock() + '\n\n' + system;
       if (s.provider === 'anthropic') {
         const res = await fetch('https://api.anthropic.com/v1/messages', {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-api-key': s.apiKey, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
-          body: JSON.stringify({ model: s.model, max_tokens: 4096, system, messages })
+          body: JSON.stringify({ model: s.model, max_tokens: 6000, system, messages, ...(s.useWeb !== false ? { tools: [{ type: 'web_search_20250305', name: 'web_search', max_uses: 3 }] } : {}) })
         });
         const j = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(j.error?.message || `Anthropic error ${res.status}`);
@@ -7907,7 +7964,7 @@ async function checkPokemonPrices() {
       if (s.provider === 'gemini') {
         const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(s.model)}:generateContent`, {
           method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': s.apiKey },
-          body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) })
+          body: JSON.stringify({ ...(s.useWeb !== false ? { tools: [{ google_search: {} }] } : {}), systemInstruction: { parts: [{ text: system }] }, contents: messages.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })) })
         });
         const j = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(j.error?.message || `Gemini error ${res.status}`);
@@ -8151,12 +8208,13 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
       document.getElementById('aiApiKey').value = aiSettings.apiKey || '';
       document.getElementById('aiModel').value = aiSettings.model || '';
       document.getElementById('aiBaseUrl').value = aiSettings.baseUrl || '';
+      document.getElementById('aiUseWeb').checked = aiSettings.useWeb !== false;
       document.getElementById('aiBaseUrlRow').classList.toggle('hidden', aiSettings.provider !== 'openai');
       document.getElementById('aiSettingsStatus').classList.add('hidden');
       document.getElementById('aiSettingsModal').classList.remove('hidden');
     }
     function readAiSettingsForm() {
-      return { provider: document.getElementById('aiProvider').value, apiKey: document.getElementById('aiApiKey').value.trim(), model: document.getElementById('aiModel').value.trim(), baseUrl: document.getElementById('aiBaseUrl').value.trim() };
+      return { provider: document.getElementById('aiProvider').value, apiKey: document.getElementById('aiApiKey').value.trim(), model: document.getElementById('aiModel').value.trim(), baseUrl: document.getElementById('aiBaseUrl').value.trim(), useWeb: document.getElementById('aiUseWeb').checked };
     }
 
 
@@ -9252,14 +9310,19 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
 
     document.getElementById('openNewDeckBtn').addEventListener('click', () => {
       window._aiAfterCreate = false;
-      document.getElementById('newDeckGame').value = 'mtg';
+      const ndf = document.getElementById('newDeckFormat');
+      if (window._ndfMtg === undefined) window._ndfMtg = ndf.innerHTML;
+      const ND = { lorcana: '<option value="Core Constructed (60)|60">Lorcana Core Constructed (60+ cards, max 4 copies, 2 inks)</option>',
+        pokemon: '<option value="Standard (60)|60">Pokémon Standard (exactly 60 cards)</option><option value="Expanded (60)|60">Pokémon Expanded (exactly 60 cards)</option>' };
+      ndf.innerHTML = ND[activeGame] || window._ndfMtg;
+      document.getElementById('newDeckGame').value = activeGame;
       document.getElementById('newDeckName').value = '';
       document.getElementById('newDeckModal').classList.remove('hidden');
     });
     document.getElementById('confirmCreateDeckBtn').addEventListener('click', () => {
       const name = document.getElementById('newDeckName').value.trim();
       if (!name) { alert('Please enter a deck name.'); return; }
-      const game = 'mtg';
+      const game = document.getElementById('newDeckGame').value || activeGame || 'mtg';
       const [formatLabel, targetNum] = document.getElementById('newDeckFormat').value.split('|');
       const newDeck = {
         id: `deck-${Date.now()}`,
@@ -10050,10 +10113,11 @@ ${list}${(deck.sideboard || []).length ? '\nSideboard: ' + deck.sideboard.map(e 
   document.getElementById('switchMtgBtn')?.classList.toggle('active-mtg', !isPkmn);
   document.getElementById('switchPkmnBtn')?.classList.toggle('active-pkmn', game === 'pokemon');
   document.getElementById('switchLorBtn')?.classList.toggle('active-lor', game === 'lorcana');
-  ['nav-decks', 'mnav-decks'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = isPkmn ? 'none' : ''; });
+  ['openAiBuilderBtn', 'openImportDeckBtn'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = isPkmn ? 'none' : ''; });
+  deckFilterGame = game; activeDeckId = null;
   const pv = document.getElementById('pokemonView'); if (pv) { pv.classList.add('hidden'); pv.style.display = 'none'; }
   sbOpen = null; document.getElementById('sbView')?.classList.add('hidden');
-  if (isPkmn && activeTab === 'decks') activeTab = 'collection';
+  
   selectHomeGame(game);
   if (isPkmn) loadGameSets(game); else restoreMtgSetDatalists();
   switchTab(activeTab);
