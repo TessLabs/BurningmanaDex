@@ -9,7 +9,21 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>BurningMana Dex — MTG Cloud Vault, Binder &amp; Community</title>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+// Aviso de diagnóstico: mostra erros de JavaScript no topo do ecrã
+(function () {
+  function show(msg) {
+    var b = document.getElementById('bmErrBanner');
+    if (!b) { b = document.createElement('div'); b.id = 'bmErrBanner';
+      b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:99999;background:#7f1d1d;color:#fff;font:12px/1.4 monospace;padding:8px 12px;white-space:pre-wrap;max-height:30vh;overflow:auto;';
+      (document.body || document.documentElement).appendChild(b); }
+    b.textContent = '⚠ ' + msg + '\n(tap to dismiss)'; b.onclick = function () { b.remove(); };
+  }
+  window.addEventListener('error', function (e) { if (e.message) show(e.message + (e.lineno ? ' @ line ' + e.lineno : '')); });
+  window.addEventListener('unhandledrejection', function (e) { show('Promise: ' + (e.reason && (e.reason.message || e.reason))); });
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     :root {
       --bg-obsidian: #09090b;
@@ -1328,7 +1342,7 @@
       <form id="authForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="form-group">
           <label>Username (3–24 letters, numbers or _)</label>
-          <input type="text" id="authUsername" class="input-dark mono" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9._-]+" autocomplete="username" placeholder="e.g. infernalis" />
+          <input type="text" id="authUsername" class="input-dark mono" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9._\-]+" autocomplete="username" placeholder="e.g. infernalis" />
         </div>
         <div class="form-group">
           <label>Password (min. 6 characters)</label>
