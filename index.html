@@ -1314,6 +1314,22 @@
       .sb-card:hover :is(.qty-badge, .cm-link, .foil-pill-badge, .lang-flag-pill) { opacity: 0 !important; visibility: hidden !important; }
       .api-hover-overlay .cm-link { position: static; flex: 0 0 auto; margin: 0; padding: 8px 7px; font-size: 10px; align-self: stretch; display: flex; align-items: center; }
     }
+    /* ==================== iPAD / TABLET ==================== */
+    @media (min-width: 700px) and (max-width: 1100px) {
+      .cards-grid { grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 12px; }
+      .api-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+      .game-hubs { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (min-width: 700px) and (max-width: 900px) { .binder-spread { grid-template-columns: 1fr 1fr; } .binder-rings { display: flex; } }
+    @media (hover: none) {
+      .api-item > .api-hover-overlay { position: static !important; padding: 8px 6px 4px !important; pointer-events: auto !important; }
+      .api-item > .api-hover-overlay .api-hover-btn { min-height: 40px; }
+      .quick-qty-btn, .pocket-actions-top button { min-width: 40px; min-height: 40px; }
+      .api-hover-btn { white-space: nowrap; font-size: 11px !important; padding: 8px 4px !important; }
+      .api-item > .api-hover-overlay { flex-wrap: wrap !important; }
+      .api-item > .api-hover-overlay .api-hover-btn { flex: 1 1 40% !important; min-width: 0; }
+      .api-hover-overlay .cm-link { position: static; flex: 1 1 100%; display: flex; align-items: center; justify-content: center; margin: 0; padding: 7px 0; font-size: 11px; }
+    }
     </style>
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -1643,10 +1659,10 @@
               <div class="ws-icon" style="background:var(--neon-bg); color:var(--neon); border:1px solid var(--neon-border);">🔍</div>
               <div>
                 <div class="ws-title">
-                  <span>Scryfall Card Explorer</span>
+                  <span id="pageSearchTitle">Scryfall Card Explorer</span>
                   <span class="badge-game badge-mtg" id="pageSearchCountBadge">Ready</span>
                 </div>
-                <div class="ws-sub">Browse any Magic card, set or printing without adding it — hover any card to save to your Collection or Wish List</div>
+                <div class="ws-sub" id="pageSearchSub">Browse any Magic card, set or printing without adding it — hover any card to save to your Collection or Wish List</div>
               </div>
             </div>
           </div>
@@ -1700,7 +1716,7 @@
                   <option value="name_asc">Card Name (A → Z)</option>
                 </select>
               </div>
-              <span class="mono" style="font-size:11px; color:var(--text-dim);">Hover card → choose Condition (+ Collection) or Wish List (★)</span>
+              <span class="mono" id="pageSearchHint" style="font-size:11px; color:var(--text-dim);">Hover card → choose Condition (+ Collection) or Wish List (★)</span>
             </div>
           </div>
 
@@ -3582,7 +3598,7 @@ function cardmarketUrl(c) {
   return `https://www.cardmarket.com/en/${CM_GAME[c?.game || 'mtg'] || 'Magic'}/Products/Search?searchString=${encodeURIComponent(q)}`;
 }
 function cmBtn(c, inline = false) {
-  if (!c || !c.name) return '';
+  if (!c || !c.name || !inline) return ''; // o botão por cima da arte foi retirado (visual mais limpo)
   return `<a class="cm-link${inline ? ' inline' : ''}" href="${cardmarketUrl(c)}" target="_blank" rel="noopener noreferrer" title="Open on Cardmarket" onclick="event.stopPropagation()">CM ↗</a>`;
 }
 
@@ -3599,31 +3615,35 @@ let valueHistory = [];
 try { valueHistory = JSON.parse(localStorage.getItem('bm_dex_pc_valuehist_v1') || '[]'); } catch (e) { valueHistory = []; }
 function recordValueSnapshot(force) {
   if (!cards.length) return;
-  const d = new Date().toISOString().slice(0, 10), row = { d };
+  const now = Date.now(), row = { t: now, d: new Date(now).toISOString().slice(0, 10) };
   ['mtg', 'pokemon', 'lorcana'].forEach(g => { row[g] = +cards.filter(c => (c.game || 'mtg') === g).reduce((a, c) => a + getCardUnitPrice(c) * Number(c.qty || 0), 0).toFixed(2); });
-  const last = valueHistory[valueHistory.length - 1];
-  if (last && last.d === d) { if (!force) return; valueHistory[valueHistory.length - 1] = row; } else valueHistory.push(row);
-  valueHistory = valueHistory.slice(-730); saveState();
+  const last = valueHistory[valueHistory.length - 1], lt = last ? (last.t || Date.parse(last.d)) : 0;
+  const same = last && ['mtg', 'pokemon', 'lorcana'].every(g => last[g] === row[g]);
+  if (!force && last && (now - lt < 6 * 36e5 || same)) return;   // automático: no máximo 1 leitura a cada 6 h
+  if (force && last && now - lt < 60e3) valueHistory[valueHistory.length - 1] = row; else valueHistory.push(row);
+  valueHistory = valueHistory.slice(-1500); saveState();
 }
 function renderValueHistory() {
   const anchor = document.getElementById('gameHubCards'); if (!anchor) return;
   recordValueSnapshot(false);
   let box = document.getElementById('valueHistoryBox');
   if (!box) { box = document.createElement('div'); box.id = 'valueHistoryBox'; box.style.cssText = 'margin-top:14px;'; anchor.insertAdjacentElement('afterend', box); }
-  const pts = valueHistory.filter(r => r[activeGame] != null), vals = pts.map(r => r[activeGame]);
+  const T = (r) => r.t || Date.parse(r.d), pts = valueHistory.filter(r => r[activeGame] != null), vals = pts.map(r => r[activeGame]);
   const lb = Number(localStorage.getItem('bm_dex_pc_lastbackup') || 0), days = lb ? Math.floor((Date.now() - lb) / 864e5) : null;
-  const bk = `<span style="color:${days === null || days > 14 ? '#fbbf24' : 'var(--text-muted)'};">Last backup: ${days === null ? 'never' : days === 0 ? 'today' : days + ' day(s) ago'}</span>`;
-  let chart = '<div style="font-size:12px;color:var(--text-muted);padding:18px 4px;">The chart appears after two different days of readings. Use Market › Check Collection Prices to add one.</div>';
+  const bk = `<span style="font-size:11px;color:${days === null || days > 14 ? '#fbbf24' : 'var(--text-muted)'};">Last backup: ${days === null ? 'never' : days === 0 ? 'today' : days + ' day(s) ago'}</span>`;
+  let chart = `<div style="font-size:12px;color:var(--text-muted);padding:10px 2px;">${pts.length} reading saved so far. Tap <b>＋ Save reading</b> (or Sync Live Prices) later to add another point and the chart will draw itself.</div>`;
   if (pts.length >= 2) {
-    const W = 600, H = 140, mn = Math.min(...vals), mx = Math.max(...vals), sp = (mx - mn) || 1;
-    const xy = pts.map((r, i) => [10 + i * (W - 20) / (pts.length - 1), H - 12 - (r[activeGame] - mn) / sp * (H - 30)]);
-    const line = xy.map(q => q.join(',')).join(' '), diff = vals[vals.length - 1] - vals[0];
-    chart = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;"><polygon points="${xy[0][0]},${H - 12} ${line} ${xy[xy.length - 1][0]},${H - 12}" fill="var(--neon)" opacity=".13"/><polyline points="${line}" fill="none" stroke="var(--neon)" stroke-width="2.5" stroke-linejoin="round"/></svg>
-      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);"><span>${pts[0].d} • €${vals[0].toFixed(2)}</span><span style="color:${diff >= 0 ? '#34d399' : '#f87171'};">${diff >= 0 ? '+' : '−'}€${Math.abs(diff).toFixed(2)}</span><span>${pts[pts.length - 1].d} • €${vals[vals.length - 1].toFixed(2)}</span></div>`;
+    const W = 600, H = 120, mn = Math.min(...vals), mx = Math.max(...vals), sp = (mx - mn) || 1, t0 = T(pts[0]), t1 = T(pts[pts.length - 1]), ts = (t1 - t0) || 1;
+    const xy = pts.map(r => [8 + (T(r) - t0) / ts * (W - 16), H - 10 - (r[activeGame] - mn) / sp * (H - 22)]);
+    const line = xy.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' '), diff = vals[vals.length - 1] - vals[0];
+    const dt = (r) => new Date(T(r)).toLocaleDateString();
+    chart = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:120px;display:block;"><polygon points="${xy[0][0]},${H - 10} ${line} ${xy[xy.length - 1][0]},${H - 10}" fill="var(--neon)" opacity=".13"/><polyline points="${line}" fill="none" stroke="var(--neon)" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-muted);margin-top:4px;"><span>${dt(pts[0])} • €${vals[0].toFixed(2)}</span><span style="color:${diff >= 0 ? '#34d399' : '#f87171'};">${diff >= 0 ? '+' : '−'}€${Math.abs(diff).toFixed(2)}</span><span>${dt(pts[pts.length - 1])} • €${vals[vals.length - 1].toFixed(2)}</span></div>`;
   }
   box.innerHTML = `<div style="background:var(--bg-input);border:1px solid var(--border);border-radius:14px;padding:12px 14px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;"><b style="font-size:13px;">Collection value over time</b>${bk}</div>${chart}</div>`;
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;"><b style="font-size:13px;">${GAMES[activeGame]?.name || ''} value over time</b><span style="display:flex;gap:10px;align-items:center;">${bk}<button type="button" class="btn-secondary" id="saveReadingBtn" style="padding:4px 10px;font-size:11px;">＋ Save reading</button></span></div>${chart}</div>`;
 }
+document.addEventListener('click', (e) => { if (e.target.closest('#saveReadingBtn')) { recordValueSnapshot(true); renderValueHistory(); } }, true);
 { const _rgh = renderGameHubs; renderGameHubs = function () { _rgh.apply(this, arguments); renderValueHistory(); };
   const _ccp = checkCollectionPrices; checkCollectionPrices = async function () { await _ccp.apply(this, arguments); recordValueSnapshot(true); renderValueHistory(); }; }
 
@@ -3747,6 +3767,18 @@ document.addEventListener('click', (e) => {
   if (e.target.closest('#exportCsvBtn')) exportCollectionCsv();
 }, true);
 document.addEventListener('change', (e) => { if (e.target.id === 'importCsvFile') { importCollectionCsv(e.target.files[0]).finally(() => { e.target.value = ''; }); } });
+
+
+// ==================== PESQUISA: TEXTOS E FILTROS POR JOGO / TOQUE ====================
+function adaptSearchUi() {
+  const g = activeGame, touch = matchMedia('(hover: none)').matches, name = { mtg: 'Magic', pokemon: 'Pokémon', lorcana: 'Lorcana' }[g] || 'Magic';
+  const src = { mtg: 'Scryfall', pokemon: 'TCGdex', lorcana: 'Lorcast' }[g];
+  const set = (id, t) => { const el = document.getElementById(id); if (el) el.textContent = t; };
+  set('pageSearchTitle', `${src} Card Explorer`);
+  set('pageSearchSub', `Browse any ${name} card, set or printing without adding it — ${touch ? 'use the buttons under each card to save it to your Collection or Wish List' : 'hover any card to save it to your Collection or Wish List'}`);
+  set('pageSearchHint', touch ? 'Tap + Collection (choose Condition) or ★ Wish List under each card' : 'Hover card → choose Condition (+ Collection) or Wish List (★)');
+  ['pageSearchEra', 'pageSearchVariant'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = g === 'mtg' ? '' : 'none'; });
+}
 
 let activeGame = 'mtg';
 
@@ -10296,6 +10328,7 @@ async function publishCommunityDeck(deckId) {
   sbOpen = null; document.getElementById('sbView')?.classList.add('hidden');
   
   selectHomeGame(game);
+  adaptSearchUi();
   if (isPkmn) loadGameSets(game); else restoreMtgSetDatalists();
   switchTab(activeTab);
 }
@@ -10304,6 +10337,7 @@ document.getElementById('switchMtgBtn')?.addEventListener('click', () => switchA
     document.getElementById('switchPkmnBtn')?.addEventListener('click', () => switchAppGame('pokemon'));
 document.getElementById('switchLorBtn')?.addEventListener('click', () => switchAppGame('lorcana'));
 
+  adaptSearchUi();
   if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) { window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {})); }
   </script>
 </body>
