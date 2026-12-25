@@ -1335,7 +1335,10 @@
     .api-item-art-wrap :is(.lang-flag-pill, .qty-badge, .card-bottom-tags, .foil-pill-badge, .cm-link),
     .pocket-slot :is(.lang-flag-pill, .qty-badge, .foil-pill-badge, .card-bottom-tags),
     .sb-card :is(.qty-badge, .foil-pill-badge) { display: none !important; }
-    .card-extra { font: 10.5px/1.35 var(--font-mono, monospace); color: var(--text-muted); padding: 5px 3px 0; word-break: break-word; }
+    .card-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 3px 0; }
+    .flag-chip { display: inline-flex; align-items: center; padding: 2px 4px; border: 1px solid rgba(255,255,255,.16); border-radius: 5px; background: rgba(9,9,11,.6); }
+    .flag-chip svg, .flag-chip img { height: 13px; width: auto; display: block; border-radius: 2px; }
+    .owned-tag { color: var(--emerald); border-color: rgba(52,211,153,.45); }
     .flip-btn { margin-top: 5px; font-size: 10.5px; padding: 4px 9px; border-radius: 8px; border: 1px solid var(--neon-border, #444); background: transparent; color: var(--neon); }
     .flip-anim { transition: transform .18s ease; }
     .cmdr-box { border: 1px solid var(--neon-border, #444); background: var(--bg-input); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; font-size: 12px; display: flex; flex-direction: column; gap: 8px; }
@@ -3796,13 +3799,27 @@ function cleanCardTiles() {
   document.querySelectorAll('.card-art-wrap:not([data-clean]), .api-item-art-wrap:not([data-clean])').forEach(w => {
     w.dataset.clean = '1';
     const tile = w.closest('.tcg-card, .api-item'); if (!tile) return;
-    const bits = [], q = (sel) => w.querySelector(sel);
-    const lang = q('.lang-flag-pill'); if (lang) { const t = (lang.getAttribute('title') || lang.querySelector('img')?.alt || lang.textContent || '').trim(); if (t) bits.push(t); }
-    const qty = q('.qty-badge'); if (qty) bits.push(qty.textContent.trim());
-    w.querySelectorAll('.card-bottom-tags .mini-tag').forEach(x => bits.push(x.textContent.trim()));
-    const fb = q('.foil-pill-badge'); if (fb) bits.push(fb.textContent.trim());
-    const text = tile.textContent, uniq = [...new Set(bits)].filter(b => b && !text.includes(b));
-    if (uniq.length) { const d = document.createElement('div'); d.className = 'card-extra'; d.textContent = uniq.join(' · '); w.insertAdjacentElement('afterend', d); }
+    const row = document.createElement('div'); row.className = 'card-extra';
+    const chip = (html, cls) => { const e = document.createElement('span'); e.className = cls || 'mini-tag'; e.innerHTML = html; row.appendChild(e); };
+    // língua: só a bandeira (SVG, funciona em iOS e Windows)
+    const flag = w.querySelector('.lang-flag-pill svg, .lang-flag-pill img'); if (flag) chip(flag.outerHTML, 'flag-chip');
+    // raridade e set/número
+    const tags = [...w.querySelectorAll('.card-bottom-tags .mini-tag')].map(x => x.textContent.trim());
+    if (tile.classList.contains('api-item')) {
+      const idx = tile.querySelector('[data-page-pick-col]')?.dataset.pagePickCol, it = (window._pageSearchResults || [])[Number(idx)];
+      if (it?.rarity && it.rarity !== '—') chip(aiEsc(it.rarity));
+    } else {
+      const cid = tile.querySelector('[data-quick-qty]')?.dataset.quickQty, c = cid && cards.find(x => x.id === cid);
+      if (c?.rarity && c.rarity !== '—' && !tags.includes(c.rarity)) chip(aiEsc(c.rarity));
+      tags.forEach(t => chip(aiEsc(t), 'mini-tag' + (/#/.test(t) ? ' neon' : '')));
+    }
+    // acabamento (foil, etched, holo…)
+    const fb = w.querySelector('.foil-pill-badge'); if (fb) chip(aiEsc(fb.textContent.trim()), 'mini-tag neon');
+    // quantidade
+    const qty = w.querySelector('.qty-badge'); if (qty) chip(aiEsc(qty.textContent.trim()), 'mini-tag' + (/owned/i.test(qty.textContent) ? ' owned-tag' : ''));
+    if (!row.children.length) return;
+    const meta = tile.querySelector('.card-meta');
+    if (meta) meta.appendChild(row); else if (tile.classList.contains('api-item')) tile.appendChild(row); else w.insertAdjacentElement('afterend', row);
   });
 }
 { let raf = 0; new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(cleanCardTiles); }).observe(document.documentElement, { childList: true, subtree: true }); }
